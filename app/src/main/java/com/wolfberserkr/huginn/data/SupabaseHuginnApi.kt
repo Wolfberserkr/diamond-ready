@@ -4,6 +4,9 @@ import com.wolfberserkr.huginn.BuildConfig
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
+import com.wolfberserkr.huginn.core.data.HuginnApiException
+import com.wolfberserkr.huginn.core.data.HuginnAuthException
+import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.HuginnJson
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
@@ -11,14 +14,17 @@ import com.wolfberserkr.huginn.core.data.WeighIn
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -34,6 +40,8 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -59,7 +67,7 @@ class SupabaseHuginnApi(
         return client.auth.currentSessionOrNull() != null
     }
 
-    override suspend fun fetchSnapshot(days: Int): Snapshot {
+    override suspend fun fetchSnapshot(days: Int): Snapshot = classified {
         val dayRows = HuginnJson.decodeFromString(
             ListSerializer(DayRow.serializer()),
             client.from("huginn_days").select {
@@ -72,10 +80,10 @@ class SupabaseHuginnApi(
             client.from("huginn_stats").select().data,
         )
         // Today is the newest row (the server's wake-to-wake day), not the phone's date. fetchedAt is stamped by Repository.
-        return Snapshot(today = dayRows.firstOrNull(), stats = statRows, history = dayRows, fetchedAt = 0L)
+        Snapshot(today = dayRows.firstOrNull(), stats = statRows, history = dayRows, fetchedAt = 0L)
     }
 
-    override suspend fun eventsSince(after: String?): List<EventRow> {
+    override suspend fun eventsSince(after: String?): List<EventRow> = classified {
         val nowIso = now().toString()
         val raw = client.from("huginn_events").select {
             filter {
@@ -84,7 +92,7 @@ class SupabaseHuginnApi(
             }
             order("send_after", Order.ASCENDING)
         }.data
-        return HuginnJson.decodeFromString(ListSerializer(EventRow.serializer()), raw)
+        HuginnJson.decodeFromString(ListSerializer(EventRow.serializer()), raw)
     }
 
     override suspend fun tick(itemId: String, done: Boolean): DayRow? {
@@ -109,20 +117,49 @@ class SupabaseHuginnApi(
     }
 
     /** POSTs [body] to the huginn edge function. Throws an exception carrying the server's `{"error": msg}` message. */
-    private suspend fun call(body: JsonObject): JsonElement {
+    private suspend fun call(body: JsonObject): JsonElement = classified {
         val text = try {
             val response = client.functions.invoke(function = "huginn", builder = {
                 contentType(ContentType.Application.Json)
                 setBody(body.toString())
             })
             val responseText = response.bodyAsText()
-            if (!response.status.isSuccess()) throw HuginnApiException(errorMessage(responseText) ?: "HTTP ${response.status.value}")
+            if (!response.status.isSuccess()) throw httpFailure(response.status.value, errorMessage(responseText) ?: "HTTP ${response.status.value}", null)
             responseText
         } catch (e: RestException) {
-            throw HuginnApiException(errorMessage(e.error) ?: e.error, e)
+            throw httpFailure(e.statusCode, errorMessage(e.error) ?: e.error, e)
         }
-        return if (text.isBlank()) JsonNull else HuginnJson.parseToJsonElement(text)
+        if (text.isBlank()) JsonNull else HuginnJson.parseToJsonElement(text)
     }
+
+    /** Runs [block], turning every failure into [HuginnAuthException], [HuginnOfflineException] or [HuginnApiException]. */
+    private suspend fun <T> classified(block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: HuginnApiException) {
+        throw e
+    } catch (e: HuginnAuthException) {
+        throw e
+    } catch (e: HuginnOfflineException) {
+        throw e
+    } catch (e: AuthRestException) {
+        // expired/invalid refresh token, no session, bad credentials: 4xx means sign in again; 5xx is the server's fault
+        throw if (e.statusCode < 500) HuginnAuthException(e.message ?: "auth error", e) else HuginnApiException(e.message ?: "auth server error", e, e.statusCode)
+    } catch (e: RestException) {
+        throw httpFailure(e.statusCode, e.error, e)
+    } catch (e: HttpRequestTimeoutException) {
+        throw HuginnOfflineException(e.message ?: "timeout", e)
+    } catch (e: HttpRequestException) {
+        throw HuginnOfflineException(e.message ?: "network error", e)
+    } catch (e: IOException) {
+        throw HuginnOfflineException(e.message ?: "network error", e)
+    } catch (e: Exception) {
+        throw HuginnApiException(e.message ?: e.javaClass.simpleName, e)
+    }
+
+    private fun httpFailure(status: Int, message: String, cause: Throwable?): Exception =
+        if (status == 401 || status == 403) HuginnAuthException(message, cause) else HuginnApiException(message, cause, status)
 
     private fun errorMessage(raw: String): String? = runCatching {
         HuginnJson.parseToJsonElement(raw).jsonObject["error"]?.jsonPrimitive?.contentOrNull
@@ -136,5 +173,3 @@ class SupabaseHuginnApi(
         }
     }
 }
-
-class HuginnApiException(message: String, cause: Throwable? = null) : Exception(message, cause)

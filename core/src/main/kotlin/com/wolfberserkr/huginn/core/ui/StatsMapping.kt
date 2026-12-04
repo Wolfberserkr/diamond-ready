@@ -14,6 +14,9 @@ private val STAT_ORDER = listOf(
     "ord" to "Order",
 )
 
+/** Full stat name for a stat key ("str" -> "Strength"), or null for an unknown key. */
+fun statName(key: String): String? = STAT_ORDER.firstOrNull { it.first == key }?.second
+
 /** Total XP to reach level n is k·(n−1)·(n+2); progress is the share of the way from level L to L+1. */
 private fun card(row: StatRow, label: String, k: Int): StatCard {
     val l = row.level.coerceAtLeast(1)
