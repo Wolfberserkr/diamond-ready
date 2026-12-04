@@ -103,4 +103,29 @@ class RepositoryTest {
         // "today" is the server's row, not the device date.
         assertEquals("2026-12-04", s.today!!.localDate)
     }
+
+    @Test fun replaceTodayUpdatesTodayAndMatchingHistoryAndSaves() = runTest {
+        val store = MemStore()
+        val older = day("2026-12-03")
+        val base = Snapshot(day(), emptyList(), listOf(day(), older), 0L)
+        val repo = Repository(FakeApi { base }, store) { 5L }
+        repo.refresh()
+        val updated = day().copy(readiness = Readiness(40, "low"))
+        repo.replaceToday(updated)
+        val s = repo.snapshot.value!!
+        assertEquals(updated, s.today)
+        assertEquals(listOf(updated, older), s.history)
+        assertEquals(s, store.saved)
+    }
+
+    @Test fun replaceTodaySaveFailureStillEmits() = runTest {
+        val repo = Repository(FakeApi { snap() }, object : SnapshotStore {
+            override suspend fun load(): Snapshot? = null
+            override suspend fun save(s: Snapshot) { error("disk full") }
+        }) { 1L }
+        repo.refresh()
+        val updated = day().copy(readiness = Readiness(10, "low"))
+        repo.replaceToday(updated)
+        assertEquals(updated, repo.snapshot.value!!.today)
+    }
 }

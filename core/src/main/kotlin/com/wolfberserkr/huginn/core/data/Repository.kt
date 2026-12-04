@@ -45,6 +45,23 @@ class Repository(
         Result.failure(e)
     }
 
+    /**
+     * Replaces [Snapshot.today] (and the [Snapshot.history] entry with the same `localDate`) with [day], emits and
+     * persists it. As with [refresh], a failed save must not lose the emit. No-op when nothing is loaded yet.
+     */
+    suspend fun replaceToday(day: DayRow) {
+        val cur = _snapshot.value ?: return
+        val next = cur.copy(today = day, history = cur.history.map { if (it.localDate == day.localDate) day else it })
+        _snapshot.value = next
+        try {
+            store.save(next)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            System.err.println("Huginn: snapshot save failed: $e")
+        }
+    }
+
     /** "as of HH:MM" in the Aruba timezone, regardless of the device timezone. */
     fun asOfLabel(s: Snapshot): String =
         "as of " + LABEL_FORMAT.format(Instant.ofEpochMilli(s.fetchedAt).atZone(ARUBA))

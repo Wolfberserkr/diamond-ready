@@ -6,31 +6,37 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.wolfberserkr.huginn.ui.theme.HuginnTheme
+import com.wolfberserkr.huginn.ui.AppNav
+import com.wolfberserkr.huginn.ui.login.LoginScreen
 import com.wolfberserkr.huginn.ui.theme.Black
-import com.wolfberserkr.huginn.ui.theme.HuginnTypography
+import com.wolfberserkr.huginn.ui.theme.HuginnTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             HuginnTheme {
-                HuginnPlaceholder()
+                Root()
             }
         }
     }
 }
 
 @Composable
-private fun HuginnPlaceholder() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = "Huginn", style = HuginnTypography.displayLarge)
+private fun Root() {
+    // null = still checking the persisted session.
+    var signedIn by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { signedIn = runCatching { AppGraph.api.isSignedIn() }.getOrDefault(false) }
+    when (signedIn) {
+        null -> Box(Modifier.fillMaxSize().background(Black))
+        false -> LoginScreen(AppGraph.api) { signedIn = true }
+        true -> AppNav()
     }
 }
