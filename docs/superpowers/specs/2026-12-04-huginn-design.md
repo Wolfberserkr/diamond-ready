@@ -57,9 +57,14 @@ score enough to adjust training by it, and watches stats climb without typing an
 
 - **Shared Supabase project** `npqpzzarohlvexqpqurg`, owned by THE SYSTEM. Existing tables
   (`life_health`, `life_shifts`, `life_tasks`, `life_profile`, `life_outbox`, `viking_docs`) are read,
-  never altered in schema. New tables use a `huginn_` prefix. THE SYSTEM's migrations are numbered
-  `0001…0038` in its own repo; Huginn's migrations must not collide in the project's migration history
-  (use timestamp-named migrations, e.g. `20261204120000_huginn_init.sql`).
+  never altered in schema. New tables use a `huginn_` prefix.
+- **Two repos, one owner of the database (owner's decision).** THE SYSTEM's `deploy.yml` runs
+  `supabase db push` on every push to main and refuses to run if the remote migration history holds a
+  version its repo doesn't have. So **Huginn's backend lives in the SoloLeveling repo**: its migrations
+  continue THE SYSTEM's numbering (`0039_huginn.sql`, …) and `huginn-compute` sits in its
+  `supabase/functions/`, deployed by its existing workflow, importing `_shared/viking/*` and
+  `_shared/lifeLogic.ts` directly (no copies). **The Android app lives in diamond-ready.**
+  diamond-ready never touches the database schema.
 - **Sign-in:** the same Supabase account the owner uses in THE SYSTEM (email + password,
   `signInWithPassword`). Row-level security: owner-only, like `viking_docs`.
 - **Data available** (verified 4 Dec 2026):
@@ -72,7 +77,13 @@ score enough to adjust training by it, and watches stats climb without typing an
     `cycle` (day ticks), `plan/current` (next 7 days: `kind` gym/ride/rest, Garmin workout), `recovery`,
     `weights` (`{date, kg}`, sparse: 1 doc), `nutrition` (dormant since 12 Nov), `benchmarks`, `settings`.
   - `life_shifts (starts_at, ends_at, kind, status)`, the owner's roster.
-  - `life_tasks (title, list, due_on, done_at, skipped_at, recur, gtask_id …)`, synced with Google Tasks by life-bot.
+  - `life_day_plan` (from `0030_life.sql`): per day `wake_at`, `bed_at`, `nap_from`, `nap_to`, computed by
+    `planDay()` in `_shared/lifeLogic.ts`: the same sleep plan Jarvis's briefing reports.
+  - `life_profile.prefs.sleepHours`: the owner's sleep need (THE SYSTEM's default 8 h).
+  - `life_tasks (title, list, due_on, done_at, skipped_at, recur, gtask_id, updated_at …)`, synced with
+    Google Tasks by life-bot.
+  - **Android Health Connect** on the phone: weight (and body fat if present) written by the owner's
+    Arboleaf scale app. Unverified that Arboleaf writes there; see Physique below.
   - `life_outbox (user_id, kind, text, buttons, send_after)`, rows inserted here reach the owner on
     Telegram via life-bot's minute tick (Telegram HTML).
   - Timezone `America/Aruba` (UTC−4, no DST), from `life_profile.timezone`.
@@ -106,13 +117,18 @@ Garmin/Strava ──Jarvis (every 3h)──▶ Supabase tables (existing)
               (read, tap to tick, local notifs)
 ```
 
-- **All math runs server-side** in one Supabase edge function, `huginn-compute`, in TypeScript (the
-  same language as THE SYSTEM's Viking rules, so its logic can be reused). It runs on a pg_cron schedule
+- **All math runs server-side** in one Supabase edge function, `huginn-compute`, in TypeScript, in the
+  SoloLeveling repo, reusing THE SYSTEM's Viking and life rules by import. It runs on a pg_cron schedule
   (every 30 min is Claude's call) and is idempotent: rerunning for a date gives the same result.
   The app calls it on demand too (pull-to-refresh) so a tap shows up at once.
 - **The app only displays and ticks.** Kotlin, Jetpack Compose, Glance for widgets, supabase-kt client,
   WorkManager for background refresh (~every 60 min) which updates the widgets and raises local
-  notifications for new `huginn_events`.
+  notifications for new `huginn_events`. The one thing the app *feeds in* is weight from Health Connect
+  (below), because only the phone can read it.
+- **What "today" means (Claude's call, matching THE SYSTEM):** a day runs from wake to wake, as
+  `life_day_plan` defines it, not midnight to midnight. After a night shift, the readiness, checklist,
+  Discipline check, decay day count and forecast-vs-actual all roll over when the owner wakes from the
+  main sleep. A session logged at 01:00 during a night counts for the day it belongs to in the plan.
 
 ## Readiness today (decided: clear formula now, learn later)
 
@@ -123,7 +139,7 @@ fewer → use population defaults and show "calibrating"):
 |---|---|
 | HRV last night vs baseline (and `hrvStatus`) | higher is better; LOW/UNBALANCED caps the score |
 | Resting HR vs baseline | lower is better |
-| Sleep hours vs need (default 7.5 h) | more is better, up to need |
+| Sleep hours vs need (`life_profile.prefs.sleepHours`, default 8 h, as Jarvis uses) | more is better, up to need |
 | Sleep score | higher is better |
 | Morning Body Battery | higher is better |
 | Sleep stress | lower is better; ≥ 30 caps at "moderate", as Jarvis's briefing already does |
@@ -139,10 +155,10 @@ phase, not v1.
 
 Starts from today's score and the 7-day trend, then adjusts for:
 
-- **Shifts:** tonight's/tomorrow's shift from `life_shifts` sets the expected sleep window (a shift
-  ending at 22:00 or a 05:00 start shortens it; a night shift shifts it into the day).
-- **Expected sleep window:** derived from the shifts above (Jarvis's briefing sleep plan is free text
-  in Telegram, not stored data, so it is not read).
+- **Shifts:** tonight's/tomorrow's shift from `life_shifts` (a shift ending at 22:00 or a 05:00 start
+  shortens sleep; a night shift moves it into the day).
+- **Expected sleep window:** read from `life_day_plan` (`bed_at`, `wake_at`, nap), the same plan
+  Jarvis tells the owner, compared with sleep need. Huginn never computes its own sleep plan.
 - **Today's training load:** the session done today if logged, else the planned one in `plan/current`.
 - **Recent trends:** 7-day direction of HRV, resting HR and sleep.
 
@@ -157,7 +173,7 @@ the app records forecast vs actual so accuracy can be shown and the later tuning
 | **Endurance** | ride minutes in Zone 2 (`rides.z2`); rides done; benchmark retest improvements |
 | **Recovery** | nights meeting sleep need; HRV within or above the balanced range; low sleep stress |
 | **Discipline** | Viking cycle days completed; deloads respected; daily checklist ≥ 80 % done |
-| **Physique** | weigh-ins moving toward the phase target; Month 3/6/9/12 checkpoints met |
+| **Physique** | each weekly weigh-in; weight moving toward the phase target; waist entries; Month 3/6/9/12 checkpoints met |
 | **Order** | Jarvis tasks and errands completed (`life_tasks.done_at`) |
 
 - **Level curve:** total XP to reach level *n* = K × (n − 1) × (n + 2), the curve Ascend used; K per
@@ -166,6 +182,18 @@ the app records forecast vs actual so accuracy can be shown and the later tuning
 - **Slow decay (owner's choice):** after 7 days with no XP in a stat, it loses a small share of its XP
   each day (Claude's call: 1 %/day of XP above the floor) until XP comes in again. Levels can drop;
   a stat never drops below level 1. The app shows decay clearly ("Endurance fading: 2 days").
+  Physique, fed weekly, starts decaying after 14 idle days instead of 7.
+- **Starting point (owner's decision): replay history.** On first run, `huginn-compute` replays
+  everything since the earliest data (Viking workouts, rides and cycle ticks, completed tasks, the
+  `life_health` days, weights) through the same XP rules, in date order, including decay. The owner
+  starts at the level already earned. Replay writes the XP ledger but **raises no events** (no Telegram
+  messages, no notifications). Re-running the replay rebuilds the same result.
+- **Physique data (owner's decision): Arboleaf through Health Connect.** The app asks for Health Connect
+  read permission for weight (and body fat). On each background refresh it reads new weigh-ins and
+  writes them to THE SYSTEM's `viking_docs` `weights` collection (`{date, kg}`, doc_id `YYYY-MM-DD`,
+  merged so a value the owner typed wins). THE SYSTEM's Body tab and Physique both use it. A weekly
+  **"Weigh in"** checklist item ticks itself when a weigh-in arrives. If the Arboleaf app turns out
+  not to write to Health Connect, the same item lets the owner type the weight (one number, once a week).
 - **Predicted next level:** each stat shows an ETA from its last 14 days of XP ("Strength 13 in ~9 days").
 - **XP ledger:** every XP change is a row with its source (so nothing is a mystery and recompute is safe).
 
@@ -176,13 +204,18 @@ Built each day by `huginn-compute` from existing data. Jarvis is not changed to 
 | Item | Source | Ticks itself when |
 |---|---|---|
 | Today's Viking session / ride | `plan/current` for today | a `workouts` or `rides` doc for today exists |
-| Four plan meals, protein, water, supplements | Viking meal plan (THE SYSTEM's `vikingData`) | never; tap only (nutrition logging is dormant) |
+| Four plan meals, protein, water, supplements | Viking meal plan (`_shared/viking/data.ts`: `PLAN_ITEMS`, `SUPPS`) | ticked in THE SYSTEM already; otherwise tap |
+| Weigh in (weekly) | Physique rule above | a weigh-in for this week exists in `weights` |
 | Tasks & errands due today or overdue | `life_tasks` open, due ≤ today | `done_at` is set (e.g. done in Google Tasks) |
 
-Tapping a task in Huginn must complete it everywhere: it sets `done_at` on `life_tasks` the same way
-life-bot does, so the existing Google Tasks sync carries it over. **The builder must check that a
-`done_at` written outside life-bot does sync to Google Tasks**; if not, use the path life-bot uses.
-Unticking is allowed the same day.
+- **Fuel taps are shared with THE SYSTEM (Claude's call, to avoid typing anything twice):** ticking a meal,
+  water or protein writes THE SYSTEM's own `viking_docs` `nutrition` doc for the day; a supplement writes
+  `recovery.supps` (Jarvis keeps `supps` when it merges `recovery`). Huginn reads the same docs, so a tick
+  in either app shows in both.
+- **Task taps** set `done_at = now()` **and** `updated_at = now()` on `life_tasks` (the table has no
+  update trigger, and life-bot's 5-minute Google sync only picks up rows updated in the last 15 minutes).
+  Verified by the review: life-bot then pushes the completion to Google Tasks, and a recurring task
+  spawns its next date (`spawnPending`). Unticking the same day clears `done_at` the same way.
 
 ## Alerts (decided: Telegram + phone notification)
 
@@ -220,5 +253,7 @@ small 2×2        medium 4×2                          large 4×4
 - XP amounts per source and K per stat, within "about a level a week early on".
 - Table shapes for `huginn_*`, edge-function structure, and Kotlin module layout.
 - Which Viking lifts count as "main lifts" (read from THE SYSTEM's Viking data).
+- How the Android app is signed and published from diamond-ready's own CI (a separate signing key
+  from THE SYSTEM's app; Huginn is a different app id).
 - Tests: the compute logic gets unit tests (pure functions taking `today` as an argument, as THE
   SYSTEM's Viking rules do); the app gets at least a build check in CI.
