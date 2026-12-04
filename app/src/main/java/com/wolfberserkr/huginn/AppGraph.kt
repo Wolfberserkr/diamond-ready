@@ -7,6 +7,7 @@ import com.wolfberserkr.huginn.core.data.Repository
 import com.wolfberserkr.huginn.data.DataStoreSnapshotStore
 import com.wolfberserkr.huginn.data.SupabaseHuginnApi
 import com.wolfberserkr.huginn.widget.HuginnWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,13 @@ class HuginnApp : Application() {
         // Redraw the widget whenever a new snapshot lands (app refresh, ticks, the Task 6 worker).
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppGraph.repository.snapshot.drop(1).collect {
-                runCatching { HuginnWidget().updateAll(this@HuginnApp) }
+                try {
+                    HuginnWidget().updateAll(this@HuginnApp)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // widget redraw is best effort
+                }
             }
         }
     }

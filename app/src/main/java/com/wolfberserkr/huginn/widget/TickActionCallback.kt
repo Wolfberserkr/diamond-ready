@@ -24,7 +24,11 @@ class TickActionCallback : ActionCallback {
             throw e
         } catch (e: Exception) {
             // The widget cannot show a banner; resync with the server instead.
-            runCatching { repo.refresh() }
+            try {
+                repo.refresh()
+            } catch (c: CancellationException) {
+                throw c
+            }
         }
         HuginnWidget().updateAll(context)
     }

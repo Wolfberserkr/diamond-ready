@@ -46,6 +46,8 @@ import com.wolfberserkr.huginn.ui.theme.Muted
 import com.wolfberserkr.huginn.ui.theme.OnDark
 import com.wolfberserkr.huginn.ui.theme.color
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 // Glance cannot load bundled font files, so numerals use the system condensed face.
 private val Condensed = FontFamily("sans-serif-condensed")
@@ -59,9 +61,17 @@ class HuginnWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repo = AppGraph.repository
-        val snapshot: Snapshot? = repo.snapshot.value ?: runCatching { repo.loadCached() }.getOrNull()
+        val snapshot: Snapshot? = repo.snapshot.value ?: try {
+            repo.loadCached()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
         val signedOut = try {
-            !AppGraph.api.isSignedIn()
+            !withTimeout(3_000) { AppGraph.api.isSignedIn() }
+        } catch (e: TimeoutCancellationException) {
+            false // slow network: fall back to the cache (checked before CancellationException)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -80,7 +90,7 @@ class HuginnWidget : GlanceAppWidget() {
 private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
     val open: Action = actionStartActivity<MainActivity>()
     Column(
-        modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(12.dp).clickable(open),
+        modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(8.dp).clickable(open),
     ) {
         when {
             c.signedOut -> Text("Sign in to Huginn", style = TextStyle(color = cp(Amber), fontSize = 16.sp))
@@ -93,33 +103,45 @@ private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
 @Composable
 private fun Content(c: WidgetContent, size: WidgetSize) {
     val bandColor = c.band?.color() ?: Amber
+    // Height budget at the 110dp minimum cell: 8dp padding top and bottom leaves 94dp. Line heights are ~1.2 x sp.
+    // SMALL : score 36sp (43) + band/level row 14sp (17) + as-of 10sp (12) = 72dp.
+    // MEDIUM: header row 32sp (38) + metrics (16) + stats (16) + next/as-of row (16) = 86dp.
+    // LARGE (250dp, 234 usable): header 38 + metrics 16 + stats 16 + gap 4 + 6 rows x 20 + as-of 12 = 206dp.
     if (size == WidgetSize.SMALL) {
-        Text("${c.score}", style = numerals(bandColor, 44))
-        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor))
-        c.level?.let { Text("LVL $it", style = label(Amber)) }
-        c.asOf?.let { Text(it, style = small()) }
+        Text("${c.score}", style = numerals(bandColor, 36))
+        Row {
+            Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor), maxLines = 1)
+            c.level?.let {
+                Spacer(GlanceModifier.width(6.dp))
+                Text("LVL $it", style = label(Amber), maxLines = 1)
+            }
+        }
+        c.asOf?.let { Text(it, style = small(), maxLines = 1) }
         return
     }
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.Bottom) {
-        Text("${c.score}", style = numerals(bandColor, 40))
+        Text("${c.score}", style = numerals(bandColor, 32))
         Spacer(GlanceModifier.width(6.dp))
-        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor))
+        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor), maxLines = 1)
         c.forecast?.let {
             Spacer(GlanceModifier.width(10.dp))
-            Text("tmrw $it", style = label(OnDark))
+            Text("tmrw $it", style = label(OnDark), maxLines = 1)
         }
         Spacer(GlanceModifier.width(10.dp))
-        c.level?.let { Text("LVL $it", style = label(Amber)) }
+        c.level?.let { Text("LVL $it", style = label(Amber), maxLines = 1) }
     }
-    c.metrics?.let { Text(it, style = body()) }
-    c.stats?.let { Text(it, style = body(Amber)) }
+    c.metrics?.let { Text(it, style = body(), maxLines = 1) }
+    c.stats?.let { Text(it, style = body(Amber), maxLines = 1) }
     if (size == WidgetSize.MEDIUM) {
-        c.next?.let { Text("Next: $it", style = body()) }
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Text(c.next?.let { "Next: $it" }.orEmpty(), style = body(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+            c.asOf?.let { Text(it, style = small(), maxLines = 1) }
+        }
     } else {
         Spacer(GlanceModifier.padding(top = 4.dp))
         c.checklist.forEach { ChecklistRow(it) }
+        c.asOf?.let { Text(it, style = small(), maxLines = 1) }
     }
-    c.asOf?.let { Text(it, style = small()) }
 }
 
 @Composable
