@@ -13,11 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.wolfberserkr.huginn.ui.theme.Black
-import com.wolfberserkr.huginn.ui.theme.Muted
+import com.wolfberserkr.huginn.ui.stats.StatsScreen
 import com.wolfberserkr.huginn.ui.today.TodayScreen
+import com.wolfberserkr.huginn.ui.trends.TrendsScreen
 import androidx.compose.material3.MaterialTheme
 
 private val TABS = listOf("Today", "Stats", "Trends")
@@ -44,9 +44,8 @@ fun AppNav() {
         Box(Modifier.fillMaxSize().padding(padding).background(Black)) {
             when (selected) {
                 0 -> TodayScreen()
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("${TABS[selected]} coming soon", style = MaterialTheme.typography.bodyLarge, color = Muted)
-                }
+                1 -> StatsScreen()
+                else -> TrendsScreen()
             }
         }
     }
