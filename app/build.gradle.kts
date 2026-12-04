@@ -1,0 +1,72 @@
+import java.util.Base64
+
+plugins {
+    id("com.android.application") // AGP is on the classpath via the root buildscript (see root build.gradle.kts)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+val keystoreBase64 = providers.environmentVariable("HUGINN_KEYSTORE_BASE64").orNull
+val signingStorePassword = providers.environmentVariable("HUGINN_KEYSTORE_PASSWORD").orNull
+val signingKeyAlias = providers.environmentVariable("HUGINN_KEY_ALIAS").orNull
+val signingKeyPassword = providers.environmentVariable("HUGINN_KEY_PASSWORD").orNull
+val hasReleaseSigning = !keystoreBase64.isNullOrBlank() && !signingStorePassword.isNullOrBlank() &&
+    !signingKeyAlias.isNullOrBlank() && !signingKeyPassword.isNullOrBlank()
+
+android {
+    namespace = "com.wolfberserkr.huginn"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.wolfberserkr.huginn"
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                val keystoreFile = layout.buildDirectory.file("huginn-release.jks").get().asFile
+                keystoreFile.parentFile.mkdirs()
+                keystoreFile.writeBytes(Base64.getMimeDecoder().decode(keystoreBase64!!))
+                storeFile = keystoreFile
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            // Debug-signed when the keystore secrets are absent, so CI always yields an installable APK.
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.text)
+    implementation(libs.androidx.compose.material3)
+}
