@@ -6,6 +6,13 @@ import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.Repository
 import com.wolfberserkr.huginn.data.DataStoreSnapshotStore
 import com.wolfberserkr.huginn.data.SupabaseHuginnApi
+import com.wolfberserkr.huginn.widget.HuginnWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.launch
 
 /** Hand-wired singletons (no DI framework). Initialised once from [HuginnApp.onCreate]. */
 object AppGraph {
@@ -25,5 +32,11 @@ class HuginnApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)
+        // Redraw the widget whenever a new snapshot lands (app refresh, ticks, the Task 6 worker).
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            AppGraph.repository.snapshot.drop(1).collect {
+                runCatching { HuginnWidget().updateAll(this@HuginnApp) }
+            }
+        }
     }
 }

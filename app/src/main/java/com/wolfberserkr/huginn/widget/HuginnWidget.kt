@@ -1,0 +1,150 @@
+package com.wolfberserkr.huginn.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.wolfberserkr.huginn.AppGraph
+import com.wolfberserkr.huginn.MainActivity
+import com.wolfberserkr.huginn.core.data.ChecklistItem
+import com.wolfberserkr.huginn.core.data.Snapshot
+import com.wolfberserkr.huginn.core.widget.WidgetContent
+import com.wolfberserkr.huginn.core.widget.WidgetSize
+import com.wolfberserkr.huginn.core.widget.sizeFor
+import com.wolfberserkr.huginn.core.widget.widgetContent
+import com.wolfberserkr.huginn.ui.theme.Amber
+import com.wolfberserkr.huginn.ui.theme.Black
+import com.wolfberserkr.huginn.ui.theme.Muted
+import com.wolfberserkr.huginn.ui.theme.OnDark
+import com.wolfberserkr.huginn.ui.theme.color
+import kotlinx.coroutines.CancellationException
+
+// Glance cannot load bundled font files, so numerals use the system condensed face.
+private val Condensed = FontFamily("sans-serif-condensed")
+
+private fun cp(c: Color) = ColorProvider(c)
+
+class HuginnWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(
+        setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 250.dp)),
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val repo = AppGraph.repository
+        val snapshot: Snapshot? = repo.snapshot.value ?: runCatching { repo.loadCached() }.getOrNull()
+        val signedOut = try {
+            !AppGraph.api.isSignedIn()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false // unknown: fall back to the cache
+        }
+        val asOf = snapshot?.let { repo.asOfLabel(it) }
+        provideContent {
+            val size = LocalSize.current
+            val widgetSize = sizeFor(size.width.value.toInt(), size.height.value.toInt())
+            GlanceTheme { WidgetBody(widgetContent(widgetSize, snapshot, signedOut, asOf), widgetSize) }
+        }
+    }
+}
+
+@Composable
+private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
+    val open: Action = actionStartActivity<MainActivity>()
+    Column(
+        modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(12.dp).clickable(open),
+    ) {
+        when {
+            c.signedOut -> Text("Sign in to Huginn", style = TextStyle(color = cp(Amber), fontSize = 16.sp))
+            c.score == null -> Text("No data yet", style = TextStyle(color = cp(Muted), fontSize = 14.sp))
+            else -> Content(c, size)
+        }
+    }
+}
+
+@Composable
+private fun Content(c: WidgetContent, size: WidgetSize) {
+    val bandColor = c.band?.color() ?: Amber
+    if (size == WidgetSize.SMALL) {
+        Text("${c.score}", style = numerals(bandColor, 44))
+        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor))
+        c.level?.let { Text("LVL $it", style = label(Amber)) }
+        c.asOf?.let { Text(it, style = small()) }
+        return
+    }
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.Bottom) {
+        Text("${c.score}", style = numerals(bandColor, 40))
+        Spacer(GlanceModifier.width(6.dp))
+        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor))
+        c.forecast?.let {
+            Spacer(GlanceModifier.width(10.dp))
+            Text("tmrw $it", style = label(OnDark))
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        c.level?.let { Text("LVL $it", style = label(Amber)) }
+    }
+    c.metrics?.let { Text(it, style = body()) }
+    c.stats?.let { Text(it, style = body(Amber)) }
+    if (size == WidgetSize.MEDIUM) {
+        c.next?.let { Text("Next: $it", style = body()) }
+    } else {
+        Spacer(GlanceModifier.padding(top = 4.dp))
+        c.checklist.forEach { ChecklistRow(it) }
+    }
+    c.asOf?.let { Text(it, style = small()) }
+}
+
+@Composable
+private fun ChecklistRow(item: ChecklistItem) {
+    // Weigh items open the app (the entry sheet lives there); only plain tappable items tick in place.
+    val tickable = item.tappable && item.group != "weigh"
+    val mod = if (tickable) {
+        GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
+            .clickable(actionRunCallback<TickActionCallback>(actionParametersOf(ItemIdKey to item.id)))
+    } else {
+        GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(actionStartActivity<MainActivity>())
+    }
+    Row(modifier = mod) {
+        Text(if (item.done) "☑" else "☐", style = body(if (item.done) Muted else Amber))
+        Spacer(GlanceModifier.width(6.dp))
+        Text(item.label, style = body(if (item.done) Muted else OnDark), maxLines = 1)
+    }
+}
+
+private fun numerals(color: Color, sp: Int) =
+    TextStyle(color = cp(color), fontSize = sp.sp, fontWeight = FontWeight.Bold, fontFamily = Condensed)
+
+private fun label(color: Color) =
+    TextStyle(color = cp(color), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = Condensed)
+
+private fun body(color: Color = OnDark) = TextStyle(color = cp(color), fontSize = 13.sp, fontFamily = Condensed)
+
+private fun small() = TextStyle(color = cp(Muted), fontSize = 10.sp)
