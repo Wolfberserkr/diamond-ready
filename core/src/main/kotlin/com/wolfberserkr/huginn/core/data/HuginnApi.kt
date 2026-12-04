@@ -12,8 +12,11 @@ interface HuginnApi {
     /** Latest [days] `huginn_days` rows (newest first) plus `huginn_stats`. `fetchedAt` is set by the caller. */
     suspend fun fetchSnapshot(days: Int = 30): Snapshot
 
-    /** Events with `created_at > createdAfter` (all when null) whose `send_after` has passed, oldest first. */
-    suspend fun eventsSince(createdAfter: String?): List<EventRow>
+    /**
+     * Events with `send_after > after` (all when null) and `send_after <= now`, ordered by `send_after` ascending.
+     * Callers advance the cursor to the max `sendAfter` seen; a `created_at` cursor would drop events held for quiet hours.
+     */
+    suspend fun eventsSince(after: String?): List<EventRow>
 
     /** POST huginn `{action:"tick"}`; returns the recomputed day row, or null when the server has none. */
     suspend fun tick(itemId: String, done: Boolean): DayRow?

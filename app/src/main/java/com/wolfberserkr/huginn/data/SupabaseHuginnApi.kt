@@ -75,14 +75,14 @@ class SupabaseHuginnApi(
         return Snapshot(today = dayRows.firstOrNull(), stats = statRows, history = dayRows, fetchedAt = 0L)
     }
 
-    override suspend fun eventsSince(createdAfter: String?): List<EventRow> {
+    override suspend fun eventsSince(after: String?): List<EventRow> {
         val nowIso = now().toString()
         val raw = client.from("huginn_events").select {
             filter {
-                if (createdAfter != null) gt("created_at", createdAfter)
+                if (after != null) gt("send_after", after)
                 lte("send_after", nowIso) // events held for quiet hours must not show early
             }
-            order("created_at", Order.ASCENDING)
+            order("send_after", Order.ASCENDING)
         }.data
         return HuginnJson.decodeFromString(ListSerializer(EventRow.serializer()), raw)
     }

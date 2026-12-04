@@ -29,7 +29,13 @@ class Repository(
      */
     suspend fun refresh(): Result<Snapshot> = try {
         val fresh = api.fetchSnapshot().copy(fetchedAt = clock())
-        store.save(fresh)
+        try {
+            store.save(fresh)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            System.err.println("Huginn: snapshot save failed: $e") // cache write must not hide a good fetch
+        }
         _snapshot.value = fresh
         Result.success(fresh)
     } catch (e: CancellationException) {

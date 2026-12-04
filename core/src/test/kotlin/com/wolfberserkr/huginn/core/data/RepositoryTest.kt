@@ -29,7 +29,7 @@ class RepositoryTest {
         override suspend fun signIn(email: String, password: String) {}
         override suspend fun isSignedIn() = true
         override suspend fun fetchSnapshot(days: Int) = next()
-        override suspend fun eventsSince(createdAfter: String?) = emptyList<EventRow>()
+        override suspend fun eventsSince(after: String?) = emptyList<EventRow>()
         override suspend fun tick(itemId: String, done: Boolean): DayRow? = null
         override suspend fun uploadWeights(weighIns: List<WeighIn>) = 0
         override suspend fun compute() {}
@@ -69,6 +69,17 @@ class RepositoryTest {
         val repo = Repository(FakeApi { error("offline") }, MemStore(stored)) { 5L }
         assertTrue(repo.refresh().isFailure)
         assertEquals(stored, repo.snapshot.value)
+    }
+
+    @Test fun refreshSucceedsEvenIfStoreSaveThrows() = runTest {
+        val store = object : SnapshotStore {
+            override suspend fun load(): Snapshot? = null
+            override suspend fun save(s: Snapshot) { error("disk full") }
+        }
+        val repo = Repository(FakeApi { snap() }, store) { 7L }
+        val r = repo.refresh()
+        assertTrue(r.isSuccess)
+        assertEquals(7L, repo.snapshot.value!!.fetchedAt)
     }
 
     @Test fun loadCachedPopulatesSnapshot() = runTest {

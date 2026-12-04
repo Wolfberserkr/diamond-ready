@@ -31,7 +31,7 @@ data class ChecklistItem(
 )
 
 @Serializable
-data class DayMetrics(val hrv: Int? = null, val rhr: Int? = null, val sleepH: Double? = null, val bodyBattery: Int? = null)
+data class DayMetrics(val hrv: Double? = null, val rhr: Double? = null, val sleepH: Double? = null, val bodyBattery: Double? = null)
 
 /** A `huginn_days` row. */
 @Serializable
@@ -62,7 +62,7 @@ data class EventRow(
     val stat: String = "",
     @SerialName("local_date") val localDate: String,
     val payload: JsonObject = JsonObject(emptyMap()),
-    @SerialName("send_after") val sendAfter: String? = null,
+    @SerialName("send_after") val sendAfter: String,
     @SerialName("created_at") val createdAt: String,
 )
 

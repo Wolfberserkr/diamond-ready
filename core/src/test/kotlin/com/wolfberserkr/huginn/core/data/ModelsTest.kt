@@ -37,9 +37,9 @@ class ModelsTest {
     @Test fun decodesMetricsIgnoringUnknownKeys() {
         val m = fixture().metrics
         assertNotNull(m)
-        assertEquals(64, m.hrv)
+        assertEquals(64.0, m.hrv)
         assertEquals(7.8, m.sleepH)
-        assertEquals(88, m.bodyBattery)
+        assertEquals(88.0, m.bodyBattery)
     }
 
     @Test fun nullableColumnsDecodeAsNull() {
@@ -68,7 +68,16 @@ class ModelsTest {
             EventRow.serializer(),
             """{"id":"a1","kind":"level_up","stat":"","local_date":"2026-12-04","payload":{"level":5},"send_after":"2026-12-04T10:00:00+00:00","created_at":"2026-12-04T09:00:00+00:00"}""",
         )
+        assertEquals("2026-12-04T10:00:00+00:00", e.sendAfter)
         assertEquals("", e.stat); assertEquals("2026-12-04T09:00:00+00:00", e.createdAt); assertEquals(5, e.payload["level"].toString().toInt())
+    }
+
+    @Test fun fractionalMetricsDecode() {
+        val d = HuginnJson.decodeFromString(
+            DayRow.serializer(),
+            """{"local_date":"2026-12-04","checklist":[],"metrics":{"hrv":63.5,"rhr":51.2,"bodyBattery":87.5}}""",
+        )
+        assertEquals(63.5, d.metrics!!.hrv); assertEquals(51.2, d.metrics!!.rhr); assertEquals(87.5, d.metrics!!.bodyBattery)
     }
 
     @Test fun snapshotRoundTrips() {

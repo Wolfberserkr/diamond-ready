@@ -24,8 +24,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // Public by design (publishable anon key); empty when the property is absent so CI still builds.
-        // Set `huginn.supabaseAnonKey` in ~/.gradle/gradle.properties or pass -Phuginn.supabaseAnonKey=...
+        // Public by design (anon key); empty if the property is removed so the build still works.
+        // The default lives in the repo-root gradle.properties; override with -Phuginn.supabaseAnonKey=... or ~/.gradle/gradle.properties.
         // Never put a service-role key here.
         val anonKey = providers.gradleProperty("huginn.supabaseAnonKey").orElse("").get()
         buildConfigField("String", "SUPABASE_URL", "\"https://npqpzzarohlvexqpqurg.supabase.co\"")

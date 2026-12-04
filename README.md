@@ -38,3 +38,5 @@ base64 -w0 huginn.jks   # value for HUGINN_KEYSTORE_BASE64
 
 Barlow Condensed (Medium, Bold) is bundled in `app/src/main/res/font`, licensed under the SIL Open Font
 License 1.1; the license text is in `licenses/OFL-BarlowCondensed.txt`.
+
+The Supabase anon key (public by design) is committed as `huginn.supabaseAnonKey` in `gradle.properties`; override it with `-Phuginn.supabaseAnonKey=...`.
