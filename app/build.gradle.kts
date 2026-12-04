@@ -23,6 +23,13 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // Public by design (publishable anon key); empty when the property is absent so CI still builds.
+        // Set `huginn.supabaseAnonKey` in ~/.gradle/gradle.properties or pass -Phuginn.supabaseAnonKey=...
+        // Never put a service-role key here.
+        val anonKey = providers.gradleProperty("huginn.supabaseAnonKey").orElse("").get()
+        buildConfigField("String", "SUPABASE_URL", "\"https://npqpzzarohlvexqpqurg.supabase.co\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$anonKey\"")
     }
 
     signingConfigs {
@@ -54,6 +61,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -69,4 +77,10 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth)
+    implementation(libs.supabase.postgrest)
+    implementation(libs.supabase.functions)
+    implementation(libs.ktor.client.okhttp)
 }

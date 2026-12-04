@@ -1,0 +1,79 @@
+package com.wolfberserkr.huginn.core.data
+
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class ModelsTest {
+    private fun fixture(): DayRow {
+        val text = javaClass.getResourceAsStream("/huginn_day.json")!!.bufferedReader().readText()
+        return HuginnJson.decodeFromString(DayRow.serializer(), text)
+    }
+
+    @Test fun decodesReadinessAndForecast() {
+        val day = fixture()
+        assertEquals("2026-12-04", day.localDate)
+        assertEquals(82, day.readiness!!.score)
+        assertEquals("ready", day.readiness!!.band)
+        assertEquals(listOf("HRV above baseline", "Slept 7.8 h"), day.readiness!!.why)
+        assertEquals(false, day.readiness!!.calibrating)
+        assertEquals("2026-12-05", day.forecast!!.forDate)
+        assertEquals(48, day.forecast!!.score)
+        assertEquals("low", day.forecast!!.band)
+    }
+
+    @Test fun decodesEveryChecklistGroup() {
+        val day = fixture()
+        assertEquals(setOf("training", "fuel", "weigh", "tasks"), day.checklist.map { it.group }.toSet())
+        val task = day.checklist.single { it.group == "tasks" }
+        assertEquals("task:3f2a", task.id)
+        assertEquals(true, task.tappable)
+        assertEquals(false, task.auto)
+        assertEquals(true, day.checklist.single { it.group == "fuel" }.done)
+    }
+
+    @Test fun decodesMetricsIgnoringUnknownKeys() {
+        val m = fixture().metrics
+        assertNotNull(m)
+        assertEquals(64, m.hrv)
+        assertEquals(7.8, m.sleepH)
+        assertEquals(88, m.bodyBattery)
+    }
+
+    @Test fun nullableColumnsDecodeAsNull() {
+        val day = HuginnJson.decodeFromString(
+            DayRow.serializer(),
+            """{"local_date":"2026-12-04","readiness":null,"forecast":null,"checklist":[],"metrics":null}""",
+        )
+        assertNull(day.readiness); assertNull(day.forecast); assertNull(day.metrics)
+    }
+
+    @Test fun decodesStatRowWithNullableDates() {
+        val s = HuginnJson.decodeFromString(
+            StatRow.serializer(),
+            """{"stat":"all","xp":123.5,"level":4,"last_xp_date":null,"fading":false,"next_level_eta":null,"user_id":"x"}""",
+        )
+        assertEquals("all", s.stat); assertEquals(123.5, s.xp); assertNull(s.lastXpDate); assertNull(s.nextLevelEta)
+        val t = HuginnJson.decodeFromString(
+            StatRow.serializer(),
+            """{"stat":"str","xp":10,"level":1,"last_xp_date":"2026-12-03","fading":true,"next_level_eta":"2026-12-20"}""",
+        )
+        assertEquals("2026-12-03", t.lastXpDate); assertEquals("2026-12-20", t.nextLevelEta); assertEquals(true, t.fading)
+    }
+
+    @Test fun decodesEventRow() {
+        val e = HuginnJson.decodeFromString(
+            EventRow.serializer(),
+            """{"id":"a1","kind":"level_up","stat":"","local_date":"2026-12-04","payload":{"level":5},"send_after":"2026-12-04T10:00:00+00:00","created_at":"2026-12-04T09:00:00+00:00"}""",
+        )
+        assertEquals("", e.stat); assertEquals("2026-12-04T09:00:00+00:00", e.createdAt); assertEquals(5, e.payload["level"].toString().toInt())
+    }
+
+    @Test fun snapshotRoundTrips() {
+        val snap = Snapshot(fixture(), emptyList(), listOf(fixture()), 1L)
+        val text = HuginnJson.encodeToString(Snapshot.serializer(), snap)
+        assertEquals(snap, Json.decodeFromString(Snapshot.serializer(), text))
+    }
+}

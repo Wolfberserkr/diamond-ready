@@ -1,0 +1,24 @@
+{
+  "user_id": "5b0f3c1e-6a43-4c8e-9f0e-0a7d2f6b1c11",
+  "local_date": "2026-12-04",
+  "readiness": {
+    "score": 82,
+    "band": "ready",
+    "why": ["HRV above baseline", "Slept 7.8 h"],
+    "calibrating": false
+  },
+  "forecast": {
+    "forDate": "2026-12-05",
+    "score": 48,
+    "band": "low",
+    "why": "Night shift tomorrow, short sleep window"
+  },
+  "checklist": [
+    { "id": "train:str-a", "group": "training", "label": "Strength A", "done": false, "auto": true, "tappable": false },
+    { "id": "fuel:protein", "group": "fuel", "label": "Hit protein target", "done": true, "auto": true, "tappable": false },
+    { "id": "weigh:morning", "group": "weigh", "label": "Morning weigh-in", "done": false, "auto": true, "tappable": false },
+    { "id": "task:3f2a", "group": "tasks", "label": "Renew passport", "done": false, "auto": false, "tappable": true }
+  ],
+  "metrics": { "hrv": 64, "rhr": 51, "sleepH": 7.8, "bodyBattery": 88, "futureKey": 1 },
+  "updated_at": "2026-12-04T22:10:03.123+00:00"
+}

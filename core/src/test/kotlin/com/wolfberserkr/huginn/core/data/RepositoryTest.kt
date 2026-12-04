@@ -1,0 +1,95 @@
+package com.wolfberserkr.huginn.core.data
+
+import kotlinx.coroutines.test.runTest
+import java.time.Instant
+import java.util.TimeZone
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class RepositoryTest {
+    private val originalTz = TimeZone.getDefault()
+
+    @AfterTest fun restoreTz() = TimeZone.setDefault(originalTz)
+
+    private fun day(date: String = "2026-12-04") = DayRow(
+        localDate = date,
+        readiness = Readiness(82, "ready", listOf("ok"), false),
+        forecast = null,
+        checklist = emptyList(),
+        metrics = null,
+    )
+
+    private fun snap(date: String = "2026-12-04") = Snapshot(day(date), emptyList(), listOf(day(date)), 0L)
+
+    private class FakeApi(var next: () -> Snapshot) : HuginnApi {
+        override suspend fun signIn(email: String, password: String) {}
+        override suspend fun isSignedIn() = true
+        override suspend fun fetchSnapshot(days: Int) = next()
+        override suspend fun eventsSince(createdAfter: String?) = emptyList<EventRow>()
+        override suspend fun tick(itemId: String, done: Boolean): DayRow? = null
+        override suspend fun uploadWeights(weighIns: List<WeighIn>) = 0
+        override suspend fun compute() {}
+    }
+
+    private class MemStore(var saved: Snapshot? = null) : SnapshotStore {
+        override suspend fun load() = saved
+        override suspend fun save(s: Snapshot) { saved = s }
+    }
+
+    @Test fun refreshSuccessSavesAndEmitsWithClockTimestamp() = runTest {
+        val store = MemStore()
+        val repo = Repository(FakeApi { snap() }, store) { 1234L }
+        assertNull(repo.snapshot.value)
+        val r = repo.refresh()
+        assertTrue(r.isSuccess)
+        assertEquals(1234L, r.getOrThrow().fetchedAt)
+        assertEquals(r.getOrThrow(), repo.snapshot.value)
+        assertEquals(r.getOrThrow(), store.saved)
+    }
+
+    @Test fun refreshFailureAfterSuccessKeepsCache() = runTest {
+        var fail = false
+        val store = MemStore()
+        val repo = Repository(FakeApi { if (fail) error("offline") else snap() }, store) { 99L }
+        val cached = repo.refresh().getOrThrow()
+        fail = true
+        val r = repo.refresh()
+        assertTrue(r.isFailure)
+        assertEquals("offline", r.exceptionOrNull()!!.message)
+        assertSame(cached, repo.snapshot.value)
+        assertEquals(cached, store.saved)
+    }
+
+    @Test fun refreshFailureOnColdStartLoadsStoredCache() = runTest {
+        val stored = snap("2026-12-03")
+        val repo = Repository(FakeApi { error("offline") }, MemStore(stored)) { 5L }
+        assertTrue(repo.refresh().isFailure)
+        assertEquals(stored, repo.snapshot.value)
+    }
+
+    @Test fun loadCachedPopulatesSnapshot() = runTest {
+        val stored = snap()
+        val repo = Repository(FakeApi { error("x") }, MemStore(stored)) { 0L }
+        assertEquals(stored, repo.loadCached())
+        assertEquals(stored, repo.snapshot.value)
+    }
+
+    @Test fun asOfLabelUsesArubaTime() {
+        val repo = Repository(FakeApi { snap() }, MemStore()) { 0L }
+        val s = snap().copy(fetchedAt = Instant.parse("2026-12-04T22:15:00Z").toEpochMilli())
+        assertEquals("as of 18:15", repo.asOfLabel(s))
+    }
+
+    @Test fun asOfLabelIgnoresJvmDefaultTimezone() = runTest {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Amsterdam"))
+        val repo = Repository(FakeApi { snap() }, MemStore()) { Instant.parse("2026-12-04T22:15:00Z").toEpochMilli() }
+        val s = repo.refresh().getOrThrow()
+        assertEquals("as of 18:15", repo.asOfLabel(s))
+        // "today" is the server's row, not the device date.
+        assertEquals("2026-12-04", s.today!!.localDate)
+    }
+}
