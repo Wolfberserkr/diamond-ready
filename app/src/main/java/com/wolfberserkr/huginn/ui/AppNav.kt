@@ -15,7 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wolfberserkr.huginn.ui.motion.Motion
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.stats.StatsScreen
@@ -26,7 +29,7 @@ import androidx.compose.material3.MaterialTheme
 private val TABS = listOf("Today", "Stats", "Trends")
 
 @Composable
-fun AppNav() {
+fun AppNav(levelUps: LevelUpViewModel = viewModel()) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
         containerColor = Black,
@@ -53,6 +56,8 @@ fun AppNav() {
                     else -> TrendsScreen()
                 }
             }
+            val levelUp by levelUps.current.collectAsStateWithLifecycle()
+            LevelUpBanner(levelUp, levelUps::dismiss, Modifier.align(Alignment.TopCenter))
         }
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,6 +33,7 @@ import com.wolfberserkr.huginn.core.Band
 import com.wolfberserkr.huginn.core.ui.TrendPoint
 import com.wolfberserkr.huginn.core.ui.trendPoints
 import com.wolfberserkr.huginn.ui.SnapshotViewModel
+import com.wolfberserkr.huginn.ui.motion.rememberEntrance
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.Muted
@@ -98,6 +100,9 @@ private fun DrawScope.drawSeries(values: List<Float?>, x: (Int) -> Float, y: (Fl
 @Composable
 private fun ReadinessChart(points: List<TrendPoint>) {
     val latest = points.lastOrNull { it.readiness != null }?.readiness
+    val reveal by rememberEntrance()
+    // Rings fade in over the last 30% of the line's draw-in.
+    val ringAlpha = ((reveal - 0.7f) / 0.3f).coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("READINESS, ${points.size} DAYS", style = MaterialTheme.typography.titleMedium, color = Muted, modifier = Modifier.weight(1f))
@@ -118,9 +123,9 @@ private fun ReadinessChart(points: List<TrendPoint>) {
             }
             // Forecast dots (what was predicted for each day), then the actual line on top.
             points.forEachIndexed { i, p ->
-                p.forecastForThisDay?.let { drawCircle(OnDark.copy(alpha = 0.8f), 3.dp.toPx(), Offset(x(i), y(it.toFloat())), style = Stroke(1.5.dp.toPx())) }
+                p.forecastForThisDay?.let { drawCircle(OnDark.copy(alpha = 0.8f * ringAlpha), 3.dp.toPx(), Offset(x(i), y(it.toFloat())), style = Stroke(1.5.dp.toPx())) }
             }
-            drawSeries(points.map { it.readiness?.toFloat() }, ::x, ::y, Amber, 2.5.dp.toPx())
+            clipRect(right = w * reveal) { drawSeries(points.map { it.readiness?.toFloat() }, ::x, ::y, Amber, 2.5.dp.toPx()) }
         }
         Text("Line: actual. Rings: forecast made the day before.", style = MaterialTheme.typography.labelMedium)
     }
@@ -129,6 +134,7 @@ private fun ReadinessChart(points: List<TrendPoint>) {
 @Composable
 private fun Sparkline(title: String, values: List<Double?>, fmt: String) {
     val latest = values.lastOrNull { it != null }
+    val reveal by rememberEntrance()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Muted, modifier = Modifier.weight(1f))
@@ -144,7 +150,7 @@ private fun Sparkline(title: String, values: List<Double?>, fmt: String) {
             val n = values.size
             fun x(i: Int) = if (n <= 1) size.width / 2 else pad + (size.width - 2 * pad) * i / (n - 1)
             fun y(v: Float) = pad + (size.height - 2 * pad) * (1f - (v - lo.toFloat()) / span.toFloat())
-            drawSeries(values.map { it?.toFloat() }, ::x, ::y, Amber, 2.dp.toPx())
+            clipRect(right = size.width * reveal) { drawSeries(values.map { it?.toFloat() }, ::x, ::y, Amber, 2.dp.toPx()) }
         }
     }
 }
