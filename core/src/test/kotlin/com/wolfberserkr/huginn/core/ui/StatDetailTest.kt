@@ -188,4 +188,11 @@ class StatDetailTest {
         assertEquals("Max level", det.toNext)
         assertEquals(1f, det.progress)
     }
+
+    @Test fun weeklyWeighInIsNotMostMissed() {
+        // Weighing in every Saturday leaves the weekly item unticked Mon–Fri; that is not a missed habit.
+        fun items(i: Int) = listOf(ChecklistItem("weigh:w", "weigh", "Weigh in", done = i % 7 == 0, auto = true, tappable = true))
+        val tips = statDetail("dis", snap(listOf(stat("dis", 140.0, 2)), xp("dis", "cycle", 7, 20.0), days(25, ::items)))!!.tips
+        assertFalse(tips.any { it.startsWith("Most missed") })
+    }
 }

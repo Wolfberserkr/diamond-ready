@@ -127,7 +127,9 @@ private class Window(snapshot: Snapshot, stat: String) {
 
     private fun week(date: LocalDate) = date.with(DayOfWeek.MONDAY)
     private val currentWeek = today?.let(::week)
-    private fun weighedIn(wk: LocalDate) = rows.any { it.source == "weigh_in" && it.amount > 0 && week(LocalDate.parse(it.localDate)) == wk }
+    private fun weighedIn(wk: LocalDate) = rows.any {
+        it.source == "weigh_in" && it.amount > 0 && runCatching { week(LocalDate.parse(it.localDate)) }.getOrNull() == wk
+    }
 
     /**
      * ISO weeks the weigh-in tip judges, the way the server grants weigh-ins (one per ISO week): weeks with history
@@ -254,9 +256,10 @@ private const val MIN_PRESENT = 5
 private const val MISS_RATE = 0.5
 
 /**
- * "Most missed: Water 3.5 L (22 of 25 days), …" over the window's checklists, counting every item the server's 80%
- * line counts. Tasks are pooled as "Open tasks": a day with any open task is a miss. Training and steps items, whose
- * labels change daily, are pooled by kind.
+ * "Most missed: Water 3.5 L (22 of 25 days), …" over the window's checklists. Tasks are pooled as "Open tasks": a
+ * day with any open task is a miss. Training and steps items, whose labels change daily, are pooled by kind. The
+ * weekly weigh-in is left out: it stays unticked until that week's weigh-in day even for someone who weighs in every
+ * week, and the Physique sheet covers it.
  */
 private fun mostMissed(w: Window): String? {
     data class Tally(var label: String, var present: Int = 0, var missed: Int = 0)
@@ -269,10 +272,10 @@ private fun mostMissed(w: Window): String? {
             t.present++
             if (tasks.any { !it.done }) t.missed++
         }
-        day.checklist.filter { it.group != "tasks" }.forEach { item ->
+        day.checklist.filter { it.group != "tasks" && it.group != "weigh" }.forEach { item ->
             val kind = item.id.substringBefore(':')
-            val key = if (kind == "train" || kind == "steps" || kind == "weigh") kind else item.id
-            val label = when (kind) { "train" -> "Training"; "steps" -> "Steps"; "weigh" -> "Weigh in"; else -> item.label }
+            val key = if (kind == "train" || kind == "steps") kind else item.id
+            val label = when (kind) { "train" -> "Training"; "steps" -> "Steps"; else -> item.label }
             val t = tallies.getOrPut(key) { Tally(label) }
             t.present++
             if (!item.done) t.missed++

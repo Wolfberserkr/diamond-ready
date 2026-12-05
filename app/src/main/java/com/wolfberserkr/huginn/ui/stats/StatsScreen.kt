@@ -68,8 +68,8 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
     // Saveable, so the open sheet survives rotation.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val detail = remember(open, snap) { open?.let { key -> snap?.let { statDetail(key, it) } } }
-    // A stat whose row disappeared (or a snapshot not loaded yet after recreation) closes the sheet for good,
-    // rather than leaving it to reopen by itself later.
+    // Once a snapshot is loaded, a stat whose row has disappeared closes the sheet for good rather than leaving it to
+    // reopen by itself later. While no snapshot is loaded yet (just after recreation), the choice is kept.
     LaunchedEffect(open, detail, snap) { if (open != null && detail == null && snap != null) open = null }
 
     PullToRefreshBox(
