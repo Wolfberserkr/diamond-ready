@@ -21,6 +21,11 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.size
+import androidx.glance.layout.height
+import androidx.glance.layout.RowScope
+import androidx.glance.layout.Box
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -51,7 +56,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // Glance cannot load bundled font files. The system "sans-serif-condensed" family is unsafe: some launchers and
 // OEM font themes map it to a decorative face (circled capitals and digits), so numerals use the default sans.
-private val Condensed = FontFamily.SansSerif
+private val Numerals = FontFamily.SansSerif
 
 private fun cp(c: Color) = ColorProvider(c)
 
@@ -80,11 +85,10 @@ class HuginnWidget : GlanceAppWidget() {
         } catch (e: Exception) {
             false // unknown: fall back to the cache
         }
-        val asOf = snapshot?.let { repo.asOfLabel(it) }
         provideContent {
             val size = LocalSize.current
             val widgetSize = sizeFor(size.width.value.toInt(), size.height.value.toInt())
-            GlanceTheme { WidgetBody(widgetContent(widgetSize, snapshot, signedOut, asOf), widgetSize) }
+            GlanceTheme { WidgetBody(widgetContent(widgetSize, snapshot, signedOut), widgetSize) }
         }
     }
 }
@@ -94,83 +98,100 @@ private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
     val open: Action = actionStartActivity<MainActivity>()
     Column(
         modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(8.dp).clickable(open),
+        verticalAlignment = if (size == WidgetSize.LARGE) Alignment.Vertical.Top else Alignment.Vertical.CenterVertically,
+        horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
     ) {
         when {
             c.signedOut -> Text("Sign in to Huginn", style = TextStyle(color = cp(Amber), fontSize = 16.sp))
             !c.hasData -> Text("No data yet", style = TextStyle(color = cp(Muted), fontSize = 14.sp))
-            else -> Content(c, size)
+            size == WidgetSize.SMALL -> Small(c)
+            else -> {
+                Tiles(c)
+                if (size == WidgetSize.LARGE) Checklist(c)
+            }
         }
     }
 }
 
+// Height budget at the 110dp minimum cell: 8dp padding top and bottom leaves 94dp. Line heights are ~1.2 x sp.
+// SMALL : score 44sp (53) + band 12sp (15) + gap 6 + bar 4 = 78dp.
+// MEDIUM: one row of tiles, number 36sp (43) + label 12sp (15) = 58dp.
+// LARGE (250dp, 234 usable): tiles 58 + gap 8 + rule 1 + gap 4 + 4 rows x (18 + 16 padding) = 207dp.
+
+/** 2x2: the score in its band colour, the band, and a thin zone bar. */
 @Composable
-private fun Content(c: WidgetContent, size: WidgetSize) {
-    // Before the morning's sleep sync the day has no readiness: "--" and "WAITING" in muted grey, rest as usual.
-    val bandColor = c.band?.color() ?: if (c.score == null) Muted else Amber
-    // Height budget at the 110dp minimum cell: 8dp padding top and bottom leaves 94dp. Line heights are ~1.2 x sp.
-    // SMALL : score 36sp (43) + band/level row 14sp (17) + as-of 10sp (12) = 72dp.
-    // MEDIUM: header row 32sp (38) + metrics (16) + stats (16) + next/as-of row (16) = 86dp.
-    // LARGE (250dp, 234 usable): header 38 + metrics 16 + stats 16 + gap 4 + 6 rows x 20 + as-of 12 = 206dp.
-    if (size == WidgetSize.SMALL) {
-        Text(c.scoreText, style = numerals(bandColor, 36))
-        Row {
-            Text(c.bandLabel, style = label(bandColor), maxLines = 1)
-            c.level?.let {
-                Spacer(GlanceModifier.width(6.dp))
-                Text("LVL $it", style = label(Amber), maxLines = 1)
-            }
-        }
-        c.asOf?.let { Text(it, style = small(), maxLines = 1) }
-        return
+private fun Small(c: WidgetContent) {
+    val color = scoreColor(c)
+    Text(c.scoreText, style = numerals(color, 44), maxLines = 1)
+    Text(c.bandLabel, style = label(color), maxLines = 1)
+    Spacer(GlanceModifier.height(6.dp))
+    LinearProgressIndicator(
+        progress = c.scoreProgress,
+        modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+        color = cp(color),
+        backgroundColor = cp(Track),
+    )
+}
+
+/** Score, tomorrow's forecast and overall level as three big numbers, nothing else. */
+@Composable
+private fun Tiles(c: WidgetContent) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+        Tile(c.scoreText, c.bandLabel, scoreColor(c), labelColor = scoreColor(c))
+        Tile(c.forecastText, "TMRW", OnDark)
+        Tile(c.level?.toString() ?: "--", "LVL", Amber)
     }
-    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.Bottom) {
-        Text(c.scoreText, style = numerals(bandColor, 32))
-        Spacer(GlanceModifier.width(6.dp))
-        Text(c.bandLabel, style = label(bandColor), maxLines = 1)
-        c.forecast?.let {
-            Spacer(GlanceModifier.width(10.dp))
-            Text("tmrw $it", style = label(OnDark), maxLines = 1)
-        }
-        Spacer(GlanceModifier.width(10.dp))
-        c.level?.let { Text("LVL $it", style = label(Amber), maxLines = 1) }
+}
+
+@Composable
+private fun RowScope.Tile(value: String, caption: String, color: Color, labelColor: Color = Muted) {
+    Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
+        Text(value, style = numerals(color, 36), maxLines = 1)
+        Text(caption, style = label(labelColor), maxLines = 1)
     }
-    c.metrics?.let { Text(it, style = body(), maxLines = 1) }
-    c.stats?.let { Text(it, style = body(Amber), maxLines = 1) }
-    if (size == WidgetSize.MEDIUM) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
-            Text(c.next?.let { "Next: $it" }.orEmpty(), style = body(), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-            c.asOf?.let { Text(it, style = small(), maxLines = 1) }
-        }
-    } else {
-        Spacer(GlanceModifier.padding(top = 4.dp))
-        c.checklist.forEach { ChecklistRow(it) }
-        c.asOf?.let { Text(it, style = small(), maxLines = 1) }
+}
+
+/** 4x4: up to four unfinished items as big tap rows, or a quiet "all done". */
+@Composable
+private fun Checklist(c: WidgetContent) {
+    Spacer(GlanceModifier.height(8.dp))
+    Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(cp(Track))) {}
+    Spacer(GlanceModifier.height(4.dp))
+    if (c.allDone) {
+        Text("All done for today", style = TextStyle(color = cp(Muted), fontSize = 15.sp), modifier = GlanceModifier.padding(vertical = 8.dp))
     }
+    c.checklist.forEach { ChecklistRow(it) }
 }
 
 @Composable
 private fun ChecklistRow(item: ChecklistItem) {
     // Weigh items open the app (the entry sheet lives there); only plain tappable items tick in place.
     val tickable = item.tappable && item.group != "weigh"
-    val mod = if (tickable) {
-        GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
-            .clickable(actionRunCallback<TickActionCallback>(actionParametersOf(ItemIdKey to item.id)))
+    val action = if (tickable) {
+        actionRunCallback<TickActionCallback>(actionParametersOf(ItemIdKey to item.id))
     } else {
-        GlanceModifier.fillMaxWidth().padding(vertical = 2.dp).clickable(actionStartActivity<MainActivity>())
+        actionStartActivity<MainActivity>()
     }
-    Row(modifier = mod) {
-        Text(if (item.done) "☑" else "☐", style = body(if (item.done) Muted else Amber))
-        Spacer(GlanceModifier.width(6.dp))
-        Text(item.label, style = body(if (item.done) Muted else OnDark), maxLines = 1)
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp).clickable(action),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+    ) {
+        // An empty box drawn from two squares, so it never depends on a font having a checkbox glyph.
+        Box(modifier = GlanceModifier.size(14.dp).background(cp(Amber)), contentAlignment = Alignment.Center) {
+            Box(modifier = GlanceModifier.size(10.dp).background(cp(Black))) {}
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        Text(item.label, style = TextStyle(color = cp(OnDark), fontSize = 15.sp), maxLines = 1)
     }
 }
 
+/** Band colour; grey "--" while the day waits for sleep data. */
+private fun scoreColor(c: WidgetContent): Color = c.band?.color() ?: if (c.score == null) Muted else Amber
+
+private val Track = Color(0xFF2A2A2A)
+
 private fun numerals(color: Color, sp: Int) =
-    TextStyle(color = cp(color), fontSize = sp.sp, fontWeight = FontWeight.Bold, fontFamily = Condensed)
+    TextStyle(color = cp(color), fontSize = sp.sp, fontWeight = FontWeight.Bold, fontFamily = Numerals)
 
 private fun label(color: Color) =
-    TextStyle(color = cp(color), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = Condensed)
-
-private fun body(color: Color = OnDark) = TextStyle(color = cp(color), fontSize = 13.sp, fontFamily = Condensed)
-
-private fun small() = TextStyle(color = cp(Muted), fontSize = 10.sp)
+    TextStyle(color = cp(color), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Numerals)

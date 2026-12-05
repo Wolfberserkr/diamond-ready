@@ -2,7 +2,6 @@ package com.wolfberserkr.huginn.core.widget
 
 import com.wolfberserkr.huginn.core.Band
 import com.wolfberserkr.huginn.core.data.ChecklistItem
-import com.wolfberserkr.huginn.core.data.DayMetrics
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.HuginnJson
 import com.wolfberserkr.huginn.core.data.Snapshot
@@ -38,7 +37,7 @@ class WidgetContentTest {
     }
 
     @Test fun signedOutWithoutSnapshot() {
-        val c = widgetContent(WidgetSize.LARGE, null, signedOut = true, asOf = null)
+        val c = widgetContent(WidgetSize.LARGE, null, signedOut = true)
         assertTrue(c.signedOut)
         assertNull(c.score)
         assertNull(c.band)
@@ -46,88 +45,70 @@ class WidgetContentTest {
     }
 
     @Test fun noSnapshotHasNoData() {
-        val c = widgetContent(WidgetSize.LARGE, null, signedOut = false, asOf = null)
-        assertFalse(c.hasData)
+        assertFalse(widgetContent(WidgetSize.LARGE, null, signedOut = false).hasData)
     }
 
-    @Test fun nullReadinessStillShowsLevelStatsAndChecklist() {
+    @Test fun nullReadinessShowsDashesAndKeepsLevelAndChecklist() {
         // Every morning until Jarvis syncs sleep data the server's day has readiness (and forecast) null.
         val d = day().copy(readiness = null, forecast = null)
-        val c = widgetContent(WidgetSize.LARGE, snap(d), false, "as of 06:10")
+        val c = widgetContent(WidgetSize.LARGE, snap(d), false)
         assertTrue(c.hasData)
-        assertNull(c.score)
         assertEquals("--", c.scoreText)
-        assertNull(c.band)
         assertEquals("WAITING", c.bandLabel)
+        assertEquals("--", c.forecastText)
         assertEquals(14, c.level)
-        assertEquals("STR 18 END 12 REC 9 DIS 21 PHY 7 ORD 11", c.stats)
         assertTrue(c.checklist.isNotEmpty())
-        assertEquals("as of 06:10", c.asOf)
     }
 
-    @Test fun smallHasScoreBandLevelOnly() {
-        val c = widgetContent(WidgetSize.SMALL, snap(), false, "as of 22:10")
+    @Test fun smallIsScoreAndBandOnly() {
+        val c = widgetContent(WidgetSize.SMALL, snap(), false)
         assertEquals(82, c.score)
-        assertEquals("82", c.scoreText)
         assertEquals(Band.READY, c.band)
-        assertEquals("READY", c.bandLabel)
-        assertTrue(c.hasData)
-        assertEquals(14, c.level)
-        assertTrue(c.checklist.isEmpty())
-        assertNull(c.stats)
-        assertNull(c.metrics)
         assertNull(c.forecast)
-        assertNull(c.next)
+        assertNull(c.level)
+        assertTrue(c.checklist.isEmpty())
     }
 
     @Test fun bandIsServersNotRecomputed() {
         val d = day().let { it.copy(readiness = it.readiness!!.copy(score = 90, band = "low")) }
-        assertEquals(Band.LOW, widgetContent(WidgetSize.SMALL, snap(d), false, null).band)
+        assertEquals(Band.LOW, widgetContent(WidgetSize.SMALL, snap(d), false).band)
     }
 
-    @Test fun mediumHasForecastMetricsStatsNext() {
-        val c = widgetContent(WidgetSize.MEDIUM, snap(), false, "as of 22:10")
+    @Test fun mediumIsScoreForecastLevelNoChecklist() {
+        val c = widgetContent(WidgetSize.MEDIUM, snap(), false)
+        assertEquals(82, c.score)
         assertEquals(48, c.forecast)
-        assertEquals("HRV 64 · Sleep 7h48 · BB 88", c.metrics)
-        assertEquals("STR 18 END 12 REC 9 DIS 21 PHY 7 ORD 11", c.stats)
-        assertEquals("Strength A", c.next)
+        assertEquals(14, c.level)
         assertTrue(c.checklist.isEmpty())
-        assertEquals("as of 22:10", c.asOf)
     }
 
-    @Test fun nextSkipsFinishedTraining() {
-        val d = day().copy(checklist = listOf(item("a", true, "training"), item("b", false, "training")))
-        assertEquals("b", widgetContent(WidgetSize.MEDIUM, snap(d), false, null).next)
-    }
-
-    @Test fun largeListsUnfinishedFirstMaxSix() {
+    @Test fun largeListsOnlyUnfinishedMaxFour() {
         val d = day().copy(checklist = listOf(
             item("1", true), item("2", false), item("3", true), item("4", false),
             item("5", false), item("6", true), item("7", false), item("8", false),
         ))
-        val ids = widgetContent(WidgetSize.LARGE, snap(d), false, null).checklist.map { it.id }
-        assertEquals(listOf("2", "4", "5", "7", "8", "1"), ids)
+        val c = widgetContent(WidgetSize.LARGE, snap(d), false)
+        assertEquals(listOf("2", "4", "5", "7"), c.checklist.map { it.id })
+        assertFalse(c.allDone)
     }
 
-    @Test fun largeFixtureUnfinishedBeforeFinished() {
-        val list = widgetContent(WidgetSize.LARGE, snap(), false, null).checklist
-        assertEquals(listOf(false, false, false, true), list.map { it.done })
+    @Test fun largeAllDoneWhenEveryItemTicked() {
+        val d = day().copy(checklist = listOf(item("1", true), item("2", true)))
+        val c = widgetContent(WidgetSize.LARGE, snap(d), false)
+        assertTrue(c.checklist.isEmpty())
+        assertTrue(c.allDone)
     }
 
-    @Test fun metricsSleepCarriesToNextHour() {
-        fun m(sleep: Double) = widgetContent(WidgetSize.MEDIUM, snap(day().copy(metrics = DayMetrics(sleepH = sleep))), false, null).metrics
-        assertEquals("Sleep 7h00", m(6.999))
-        assertEquals("Sleep 6h19", m(6.32))
-        assertEquals("Sleep 6h05", m(6.0 + 5.0 / 60))
+    @Test fun largeEmptyChecklistIsNotAllDone() {
+        val c = widgetContent(WidgetSize.LARGE, snap(day().copy(checklist = emptyList())), false)
+        assertFalse(c.allDone)
     }
 
-    @Test fun metricsOmitsMissingAndRoundsDoubles() {
-        val d = day().copy(metrics = DayMetrics(hrv = 25.6, bodyBattery = 77.5))
-        assertEquals("HRV 26 · BB 78", widgetContent(WidgetSize.MEDIUM, snap(d), false, null).metrics)
-    }
-
-    @Test fun metricsNullWhenAllMissing() {
-        assertNull(widgetContent(WidgetSize.MEDIUM, snap(day().copy(metrics = DayMetrics(rhr = 50.0))), false, null).metrics)
-        assertNull(widgetContent(WidgetSize.MEDIUM, snap(day().copy(metrics = null)), false, null).metrics)
+    @Test fun scoreProgressIsClampedFraction() {
+        fun p(score: Int) = widgetContent(WidgetSize.SMALL, snap(day().let { it.copy(readiness = it.readiness!!.copy(score = score)) }), false).scoreProgress
+        assertEquals(0.35f, p(35))
+        assertEquals(1f, p(130))
+        assertEquals(0f, p(-5))
+        assertEquals(0f, widgetContent(WidgetSize.SMALL, snap(day().copy(readiness = null)), false).scoreProgress)
     }
 }
