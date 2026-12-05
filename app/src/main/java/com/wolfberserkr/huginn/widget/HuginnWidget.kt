@@ -49,8 +49,9 @@ import com.wolfberserkr.huginn.ui.theme.color
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Glance cannot load bundled font files, so numerals use the system condensed face.
-private val Condensed = FontFamily("sans-serif-condensed")
+// Glance cannot load bundled font files. The system "sans-serif-condensed" family is unsafe: some launchers and
+// OEM font themes map it to a decorative face (circled capitals and digits), so numerals use the default sans.
+private val Condensed = FontFamily.SansSerif
 
 private fun cp(c: Color) = ColorProvider(c)
 
