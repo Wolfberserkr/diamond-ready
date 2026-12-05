@@ -14,6 +14,8 @@ import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
 import com.wolfberserkr.huginn.core.data.WeighIn
+import com.wolfberserkr.huginn.core.data.XpRow
+import com.wolfberserkr.huginn.core.ui.DETAIL_WINDOW_DAYS
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
@@ -57,6 +59,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 
@@ -131,7 +134,29 @@ class SupabaseHuginnApi(
             history = dayRows,
             fetchedAt = 0L,
             weighIns = weighInsSince(dayRows.lastOrNull()?.localDate),
+            xp = xpSince(dayRows.firstOrNull()?.localDate),
         )
+    }
+
+    /**
+     * The XP ledger (`huginn_xp`, owner-only by RLS) for the [DETAIL_WINDOW_DAYS] days ending at [today], for the stat
+     * detail sheets. A failed read gives no rows rather than failing the whole snapshot.
+     */
+    private suspend fun xpSince(today: String?): List<XpRow> {
+        if (today == null) return emptyList()
+        return try {
+            val from = LocalDate.parse(today).minusDays((DETAIL_WINDOW_DAYS - 1).toLong()).toString()
+            val raw = client.from("huginn_xp").select(Columns.list("local_date", "stat", "amount", "source", "ref")) {
+                filter { gte("local_date", from) }
+                order("local_date", Order.ASCENDING)
+            }.data
+            HuginnJson.decodeFromString(ListSerializer(XpRow.serializer()), raw)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("SupabaseHuginnApi", "xp ledger read failed", e)
+            emptyList()
+        }
     }
 
     /**
