@@ -240,3 +240,40 @@ Owner's decisions:
   all 90 days.
 - Always fetch 90 days. This adds a little to each hourly refresh, but the rows are small.
 - The system "Remove animations" setting is honoured.
+
+## Amendment (2026-12-05, after the Health Connect check)
+
+The owner checked Health Connect on the phone. Arboleaf writes **Weight** and **Body fat** (and blood
+pressure, not wanted). Huginn reads Weight, and its 8 weigh-ins since 5 Nov arrived on the server
+today. Huginn's Health Connect window starts 5 Nov 2026 (30 days before the first grant), so older
+data needs Health Connect's history permission. Garmin Connect also writes to Health Connect, but
+Jarvis already brings all Garmin data to the server. A new hourly "Jarvis Garmin quick sync"
+scheduled task now cuts the delay from 3 h to about 1 h, so Update 2 needs no Garmin data from Health
+Connect.
+
+Update 2 adds:
+
+- **A body-fat chart (%),** next to the weight chart and with the same look: points on their dates,
+  joined by a line when there are 2 or more, and the latest value on the right. It goes in the
+  readout strip too.
+  - **Read on the phone (Claude's call).** Body fat is read from Health Connect on the phone
+    (`BodyFatRecord`, the 90-day window) and kept in the cached snapshot. Nothing on the server uses
+    body fat, so sending it there would add a SoloLeveling change and a deploy for no gain.
+  - **On a failed read, keep the last values.** If a read fails (no permission, or a background
+    read not allowed), the previous body-fat values are kept, not wiped.
+  - **Asking for permission.** If body fat isn't allowed yet, the chart shows one button, "Allow
+    body fat", which opens the Health Connect permission request.
+- **History import.**
+  - Huginn also asks for Health Connect's **history** permission (where the phone supports it),
+    together with body fat.
+  - Once it is granted, the next weight sync reads back **400 days** once and uploads them. 400 days
+    is the server's `maxPastDays`, and the server ignores weigh-ins it already has.
+  - After that one import, syncs go back to "since the last sync".
+  - The 4 Nov weigh-in and everything older then reach the server, and the weight chart's 90 days
+    fill in.
+- **Permissions requested together:** weight, body fat, background read (where available) and
+  history (where available). The manifest declares `READ_BODY_FAT` and `READ_HEALTH_DATA_HISTORY`.
+
+Unchanged: weight on the server still comes from `viking_docs` (`coll = 'weights'`). Blood pressure is
+out of scope. The 8,000-step checklist item is Update 3, built on the server from the `steps` that
+Jarvis writes.
