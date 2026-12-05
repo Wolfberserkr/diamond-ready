@@ -144,8 +144,11 @@ class SupabaseHuginnApi(
     } catch (e: HuginnOfflineException) {
         throw e
     } catch (e: AuthRestException) {
-        // expired/invalid refresh token, no session, bad credentials: 4xx means sign in again; 5xx is the server's fault
-        throw if (e.statusCode < 500) HuginnAuthException(e.message ?: "auth error", e) else HuginnApiException(e.message ?: "auth server error", e, e.statusCode)
+        throw when {
+            e.statusCode == 401 || e.statusCode == 403 || e.error in AUTH_LOST_CODES -> HuginnAuthException(e.message ?: "auth error", e)
+            e.statusCode < 500 -> HuginnOfflineException(e.message ?: "auth request failed", e) // 408/429/...: transient, retry next period
+            else -> HuginnApiException(e.message ?: "auth server error", e, e.statusCode)
+        }
     } catch (e: RestException) {
         throw httpFailure(e.statusCode, e.error, e)
     } catch (e: HttpRequestTimeoutException) {
@@ -159,13 +162,20 @@ class SupabaseHuginnApi(
     }
 
     private fun httpFailure(status: Int, message: String, cause: Throwable?): Exception =
-        if (status == 401 || status == 403) HuginnAuthException(message, cause) else HuginnApiException(message, cause, status)
+        when (status) {
+            401, 403 -> HuginnAuthException(message, cause)
+            408, 429 -> HuginnOfflineException(message, cause)
+            else -> HuginnApiException(message, cause, status)
+        }
 
     private fun errorMessage(raw: String): String? = runCatching {
         HuginnJson.parseToJsonElement(raw).jsonObject["error"]?.jsonPrimitive?.contentOrNull
     }.getOrNull()
 
     companion object {
+        /** supabase-kt auth error codes meaning the refresh token is dead or the session is gone: sign in again. */
+        private val AUTH_LOST_CODES = setOf("invalid_grant", "refresh_token_not_found", "refresh_token_already_used", "session_not_found")
+
         fun createClient(): SupabaseClient = createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) {
             install(Auth) // session persisted (SharedPreferences) and auto-refreshed by default
             install(Postgrest)

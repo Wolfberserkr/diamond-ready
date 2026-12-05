@@ -26,7 +26,7 @@ class RunRefreshTest {
     private val fresh = Snapshot(day, emptyList(), listOf(day), 0L)
 
     private class FakeApi(
-        var signedIn: () -> Boolean = { true },
+        var signedIn: suspend () -> Boolean = { true },
         var snapshot: () -> Snapshot,
         var events: (String?) -> List<EventRow> = { emptyList() },
     ) : HuginnApi {
@@ -51,6 +51,8 @@ class RunRefreshTest {
     }
 
     private class Harness(val api: FakeApi, val store: MemStore, val marks: MemMarks, var sync: suspend () -> Int = { 0 }) {
+        var nowMs = java.time.Instant.parse("2026-12-04T08:00:00Z").toEpochMilli()
+        var notifyFails: (EventRow) -> Boolean = { false }
         val widgets = mutableListOf<Boolean>()
         val notified = mutableListOf<List<EventRow>>()
         val repo = Repository(api, store) { 5L }
@@ -59,7 +61,12 @@ class RunRefreshTest {
             object : WeightSync { override suspend fun sync() = this@Harness.sync() },
             marks,
             { widgets += it },
-            { notified += it },
+            { list ->
+                if (list.any(notifyFails)) throw IllegalStateException("notify failed")
+                notified += list
+            },
+            clock = { nowMs },
+            signedInTimeoutMs = 10_000L,
         )
     }
 
@@ -112,13 +119,49 @@ class RunRefreshTest {
         val h = harness(FakeApi(snapshot = { fresh }, events = { listOf(ev("a", "2026-12-04T09:00:00Z"), ev("b", "2026-12-04T11:00:00Z")) }))
         assertEquals(RefreshOutcome.OK, runRefresh(h.deps()))
         assertTrue(h.notified.isEmpty())
-        assertEquals("2026-12-04T11:00:00Z", h.marks.mark)
+        assertEquals("2026-12-04T11:00:00Z", h.marks.mark) // newest event is after "now" (08:00)
     }
 
-    @Test fun firstRunWithNoEventsLeavesMarkNull() = runTest {
+    @Test fun firstRunWithNoEventsStoresNowAsBaseline() = runTest {
         val h = harness(FakeApi(snapshot = { fresh }))
         assertEquals(RefreshOutcome.OK, runRefresh(h.deps()))
-        assertNull(h.marks.mark)
+        assertEquals("2026-12-04T08:00:00Z", h.marks.mark)
+        assertTrue(h.notified.isEmpty())
+    }
+
+    @Test fun firstRunBaselineIsNowWhenEventsAreOlder() = runTest {
+        val h = harness(FakeApi(snapshot = { fresh }, events = { listOf(ev("a", "2026-12-04T07:00:00Z")) }))
+        runRefresh(h.deps())
+        assertEquals("2026-12-04T08:00:00Z", h.marks.mark)
+    }
+
+    @Test fun eventAfterFirstRunBaselineIsNotified() = runTest {
+        var events = emptyList<EventRow>()
+        val h = harness(FakeApi(snapshot = { fresh }, events = { events }))
+        runRefresh(h.deps())
+        events = listOf(ev("late", "2026-12-04T09:30:00Z"))
+        h.nowMs += 2 * 3_600_000
+        assertEquals(RefreshOutcome.OK, runRefresh(h.deps()))
+        assertEquals(listOf(listOf("late")), h.notified.map { l -> l.map { it.id } })
+        assertEquals("2026-12-04T09:30:00Z", h.marks.mark)
+    }
+
+    @Test fun throwingEventIsSkippedOthersShownMarkAdvances() = runTest {
+        val h = harness(
+            FakeApi(snapshot = { fresh }, events = { listOf(ev("a", "2026-12-04T11:00:00Z"), ev("bad", "2026-12-04T11:30:00Z"), ev("c", "2026-12-04T12:00:00Z")) }),
+            "2026-12-04T10:00:00Z",
+        )
+        h.notifyFails = { it.id == "bad" }
+        assertEquals(RefreshOutcome.OK, runRefresh(h.deps()))
+        assertEquals(listOf("a", "c"), h.notified.flatten().map { it.id })
+        assertEquals("2026-12-04T12:00:00Z", h.marks.mark)
+    }
+
+    @Test fun hungSignedInCheckIsOfflineKeepsCache() = runTest {
+        val h = harness(FakeApi(signedIn = { kotlinx.coroutines.delay(60_000); true }, snapshot = { fresh }))
+        assertEquals(RefreshOutcome.OFFLINE, runRefresh(h.deps()))
+        assertEquals(listOf(false), h.widgets)
+        assertSame(cached, h.store.saved)
     }
 
     @Test fun noNewEventsKeepsMark() = runTest {

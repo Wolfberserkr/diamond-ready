@@ -33,16 +33,23 @@ class EventNotifier(context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         events.forEach { e ->
-            val (title, body) = notificationText(e)
-            val n = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_huginn)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .setGroup(GROUP)
-                .build()
-            nm.notify(e.id.hashCode(), n)
+            try { // one bad event must not hide the others
+                val (title, body) = notificationText(e)
+                val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_huginn)
+                    .setContentTitle(title)
+                    .apply { if (body.isNotEmpty()) setContentText(body) }
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setGroup(GROUP)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                    .build()
+                nm.notify(EVENT_TAG, e.id.hashCode(), n)
+            } catch (ex: SecurityException) {
+                // permission revoked mid-run
+            } catch (ex: RuntimeException) {
+                // skip this event
+            }
         }
         if (events.size > 1) {
             val summary = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -54,8 +61,9 @@ class EventNotifier(context: Context) {
                 .setAutoCancel(true)
                 .setGroup(GROUP)
                 .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
                 .build()
-            nm.notify(SUMMARY_ID, summary)
+            nm.notify(SUMMARY_TAG, SUMMARY_ID, summary)
         }
     }
 
@@ -68,6 +76,9 @@ class EventNotifier(context: Context) {
     private companion object {
         const val CHANNEL_ID = "huginn"
         const val GROUP = "huginn_events"
+        // Separate tags keep the summary's id from ever colliding with an event's hash-derived id.
+        const val EVENT_TAG = "huginn-event"
+        const val SUMMARY_TAG = "huginn-summary"
         const val SUMMARY_ID = 1
     }
 }

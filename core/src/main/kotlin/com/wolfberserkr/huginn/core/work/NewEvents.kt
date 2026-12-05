@@ -31,28 +31,32 @@ internal fun maxSendAfter(events: List<EventRow>): String? =
 
 private fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.let { it.intOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toInt() }
 
-/** (title, body) for a local notification. Mirrors the backend's Telegram texts; never throws on odd payloads. */
+private val IDLE_PHRASE = mapOf(
+    "str" to "no gym sessions",
+    "end" to "no rides",
+    "rec" to "no restful nights",
+    "dis" to "no plan days done",
+    "phy" to "no weigh-ins",
+    "ord" to "no tasks done",
+)
+
+/** (title, body) for a local notification, mirroring the backend's Telegram text; body is "" when there is none. Never throws. */
 fun notificationText(e: EventRow): Pair<String, String> {
     val name = statName(e.stat) ?: "A stat"
     val p = e.payload
     return when (e.kind) {
-        "level_up" -> {
-            val level = p.int("level")
-            (if (level != null) "$name reached level $level" else "$name leveled up") to "Keep it going"
-        }
-        "overall_level_up" -> {
-            val level = p.int("level")
-            (if (level != null) "Level $level" else "Overall level up") to "Your overall level went up"
-        }
+        "level_up" -> (p.int("level")?.let { "$name reached level $it" } ?: "$name leveled up") to ""
+        "overall_level_up" -> (p.int("level")?.let { "Overall level $it" } ?: "Overall level up") to ""
         "fading" -> {
             val days = p.int("idleDays")
-            "$name is fading" to (if (days != null) "No XP for $days days" else "No recent XP")
+            val idle = IDLE_PHRASE[e.stat]?.replaceFirstChar { it.uppercase() } ?: "No XP"
+            "$name is fading" to (if (days != null) "$idle for $days days" else idle)
         }
         "low_forecast" -> {
             val score = p.int("score")
-            (if (score != null) "Tomorrow ≈ $score" else "Low readiness tomorrow") to
-                (p["why"]?.jsonPrimitive?.contentOrNull ?: "Plan an easier day")
+            (if (score != null) "Tomorrow \u2248 $score" else "Low readiness tomorrow") to
+                (p["why"]?.jsonPrimitive?.contentOrNull ?: "")
         }
-        else -> "Huginn" to "You have a new update"
+        else -> "Huginn update" to ""
     }
 }

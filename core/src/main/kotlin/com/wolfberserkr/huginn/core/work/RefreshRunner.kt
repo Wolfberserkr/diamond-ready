@@ -5,6 +5,8 @@ import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.Repository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 
 enum class RefreshOutcome { OK, OFFLINE, SIGNED_OUT }
 
@@ -26,6 +28,9 @@ class RefreshDeps(
     val marks: MarkStore,
     val updateWidgets: suspend (signedOut: Boolean) -> Unit,
     val notify: suspend (List<EventRow>) -> Unit,
+    /** Epoch millis; the baseline mark of a first run is at least "now". */
+    val clock: () -> Long = System::currentTimeMillis,
+    val signedInTimeoutMs: Long = 10_000L,
 )
 
 private fun Throwable.isAuth() = this is HuginnAuthException
@@ -36,7 +41,8 @@ private fun Throwable.isAuth() = this is HuginnAuthException
  */
 suspend fun runRefresh(deps: RefreshDeps): RefreshOutcome {
     val signedIn = try {
-        deps.api.isSignedIn()
+        withTimeoutOrNull(deps.signedInTimeoutMs) { deps.api.isSignedIn() }
+            ?: return finish(deps, false, RefreshOutcome.OFFLINE) // hung session check: keep the cache
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -62,10 +68,16 @@ suspend fun runRefresh(deps: RefreshDeps): RefreshOutcome {
         val mark = deps.marks.load()
         val events = deps.api.eventsSince(mark)
         val fresh = newEvents(events, mark)
-        if (fresh.isNotEmpty()) deps.notify(fresh)
-        // With no mark yet, adopt the newest event without notifying; later events are then caught.
-        val newMark = maxSendAfter(events)
-        if (newMark != null && (mark == null || fresh.isNotEmpty())) deps.marks.save(newMark)
+        if (fresh.isNotEmpty()) notifyAll(deps, fresh)
+        if (mark == null) {
+            // First run: baseline = max(now, newest event) so nothing old floods the phone and later events are caught.
+            val now = deps.clock()
+            val newest = maxSendAfter(events)
+            val newestMs = newest?.let(::instantMillis)
+            deps.marks.save(if (newest != null && newestMs != null && newestMs >= now) newest else Instant.ofEpochMilli(now).toString())
+        } else if (fresh.isNotEmpty()) {
+            maxSendAfter(events)?.let { deps.marks.save(it) }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -86,5 +98,24 @@ private suspend fun safeWidgets(deps: RefreshDeps, signedOut: Boolean) {
         throw e
     } catch (e: Exception) {
         // widget redraw is best effort
+    }
+}
+
+/** Notifies the batch; if that throws, retries one event at a time so a single bad event is skipped, not all of them. */
+private suspend fun notifyAll(deps: RefreshDeps, fresh: List<EventRow>) {
+    try {
+        deps.notify(fresh)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (fresh.size == 1) return
+        for (event in fresh) {
+            try {
+                deps.notify(listOf(event))
+            } catch (c: CancellationException) {
+                throw c
+            } catch (ignored: Exception) {
+            }
+        }
     }
 }

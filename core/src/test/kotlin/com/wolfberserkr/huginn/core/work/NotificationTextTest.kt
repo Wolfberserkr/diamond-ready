@@ -4,26 +4,25 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class NotificationTextTest {
-    @Test fun levelUp() =
-        assertEquals("Strength reached level 12", notificationText(ev("1", "t")).first)
+    @Test fun levelUp() = assertEquals("Strength reached level 12" to "", notificationText(ev("1", "t")))
 
     @Test fun levelUpMissingLevel() =
-        assertEquals("Strength leveled up", notificationText(ev("1", "t", payload = emptyMap())).first)
+        assertEquals("Strength leveled up" to "", notificationText(ev("1", "t", payload = emptyMap())))
 
     @Test fun overallLevelUp() =
-        assertEquals("Level 15", notificationText(ev("1", "t", "overall_level_up", "all", mapOf("level" to 15))).first)
+        assertEquals("Overall level 15" to "", notificationText(ev("1", "t", "overall_level_up", "all", mapOf("level" to 15))))
 
     @Test fun overallMissingLevel() =
-        assertEquals("Overall level up", notificationText(ev("1", "t", "overall_level_up", "all", emptyMap())).first)
+        assertEquals("Overall level up" to "", notificationText(ev("1", "t", "overall_level_up", "all", emptyMap())))
 
-    @Test fun fading() =
-        assertEquals(
-            "Endurance is fading" to "No XP for 9 days",
-            notificationText(ev("1", "t", "fading", "end", mapOf("idleDays" to 9))),
-        )
+    @Test fun fadingUsesIdlePhrase() {
+        assertEquals("Endurance is fading" to "No rides for 9 days", notificationText(ev("1", "t", "fading", "end", mapOf("idleDays" to 9))))
+        assertEquals("Strength is fading" to "No gym sessions for 4 days", notificationText(ev("1", "t", "fading", "str", mapOf("idleDays" to 4))))
+        assertEquals("Order is fading" to "No tasks done for 2 days", notificationText(ev("1", "t", "fading", "ord", mapOf("idleDays" to 2))))
+    }
 
     @Test fun fadingMissingDays() =
-        assertEquals("No recent XP", notificationText(ev("1", "t", "fading", "end", emptyMap())).second)
+        assertEquals("Endurance is fading" to "No rides", notificationText(ev("1", "t", "fading", "end", emptyMap())))
 
     @Test fun lowForecast() =
         assertEquals(
@@ -32,13 +31,10 @@ class NotificationTextTest {
         )
 
     @Test fun lowForecastMissingFields() =
-        assertEquals(
-            "Low readiness tomorrow" to "Plan an easier day",
-            notificationText(ev("1", "t", "low_forecast", "", emptyMap())),
-        )
+        assertEquals("Low readiness tomorrow" to "", notificationText(ev("1", "t", "low_forecast", "", emptyMap())))
 
     @Test fun unknownKindDoesNotCrash() =
-        assertEquals("Huginn", notificationText(ev("1", "t", "something_new", "zzz", emptyMap())).first)
+        assertEquals("Huginn update" to "", notificationText(ev("1", "t", "something_new", "zzz", emptyMap())))
 
     @Test fun unknownStatKey() =
         assertEquals("A stat reached level 3", notificationText(ev("1", "t", stat = "zzz", payload = mapOf("level" to 3))).first)
