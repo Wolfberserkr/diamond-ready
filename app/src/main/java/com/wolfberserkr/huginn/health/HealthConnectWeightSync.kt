@@ -155,9 +155,9 @@ class HealthConnectWeightSync(
         emptySet()
     }
 
-    /** Whether the body-fat read is granted (false when Health Connect is missing). */
-    suspend fun bodyFatAllowed(): Boolean {
-        val client = client() ?: return false
+    /** Whether the body-fat read is granted; null when Health Connect is unavailable (nothing to ask). */
+    suspend fun bodyFatAllowed(): Boolean? {
+        val client = client() ?: return null
         return HealthPermissions.BODY_FAT in granted(client)
     }
 
