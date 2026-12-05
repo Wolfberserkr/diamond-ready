@@ -9,6 +9,7 @@ import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -44,10 +45,33 @@ class WidgetContentTest {
         assertTrue(c.checklist.isEmpty())
     }
 
+    @Test fun noSnapshotHasNoData() {
+        val c = widgetContent(WidgetSize.LARGE, null, signedOut = false, asOf = null)
+        assertFalse(c.hasData)
+    }
+
+    @Test fun nullReadinessStillShowsLevelStatsAndChecklist() {
+        // Every morning until Jarvis syncs sleep data the server's day has readiness (and forecast) null.
+        val d = day().copy(readiness = null, forecast = null)
+        val c = widgetContent(WidgetSize.LARGE, snap(d), false, "as of 06:10")
+        assertTrue(c.hasData)
+        assertNull(c.score)
+        assertEquals("--", c.scoreText)
+        assertNull(c.band)
+        assertEquals("WAITING", c.bandLabel)
+        assertEquals(14, c.level)
+        assertEquals("STR 18 END 12 REC 9 DIS 21 PHY 7 ORD 11", c.stats)
+        assertTrue(c.checklist.isNotEmpty())
+        assertEquals("as of 06:10", c.asOf)
+    }
+
     @Test fun smallHasScoreBandLevelOnly() {
         val c = widgetContent(WidgetSize.SMALL, snap(), false, "as of 22:10")
         assertEquals(82, c.score)
+        assertEquals("82", c.scoreText)
         assertEquals(Band.READY, c.band)
+        assertEquals("READY", c.bandLabel)
+        assertTrue(c.hasData)
         assertEquals(14, c.level)
         assertTrue(c.checklist.isEmpty())
         assertNull(c.stats)

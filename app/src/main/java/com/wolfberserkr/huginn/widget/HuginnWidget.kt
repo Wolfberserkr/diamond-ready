@@ -94,7 +94,7 @@ private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
     ) {
         when {
             c.signedOut -> Text("Sign in to Huginn", style = TextStyle(color = cp(Amber), fontSize = 16.sp))
-            c.score == null -> Text("No data yet", style = TextStyle(color = cp(Muted), fontSize = 14.sp))
+            !c.hasData -> Text("No data yet", style = TextStyle(color = cp(Muted), fontSize = 14.sp))
             else -> Content(c, size)
         }
     }
@@ -102,15 +102,16 @@ private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
 
 @Composable
 private fun Content(c: WidgetContent, size: WidgetSize) {
-    val bandColor = c.band?.color() ?: Amber
+    // Before the morning's sleep sync the day has no readiness: "--" and "WAITING" in muted grey, rest as usual.
+    val bandColor = c.band?.color() ?: if (c.score == null) Muted else Amber
     // Height budget at the 110dp minimum cell: 8dp padding top and bottom leaves 94dp. Line heights are ~1.2 x sp.
     // SMALL : score 36sp (43) + band/level row 14sp (17) + as-of 10sp (12) = 72dp.
     // MEDIUM: header row 32sp (38) + metrics (16) + stats (16) + next/as-of row (16) = 86dp.
     // LARGE (250dp, 234 usable): header 38 + metrics 16 + stats 16 + gap 4 + 6 rows x 20 + as-of 12 = 206dp.
     if (size == WidgetSize.SMALL) {
-        Text("${c.score}", style = numerals(bandColor, 36))
+        Text(c.scoreText, style = numerals(bandColor, 36))
         Row {
-            Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor), maxLines = 1)
+            Text(c.bandLabel, style = label(bandColor), maxLines = 1)
             c.level?.let {
                 Spacer(GlanceModifier.width(6.dp))
                 Text("LVL $it", style = label(Amber), maxLines = 1)
@@ -120,9 +121,9 @@ private fun Content(c: WidgetContent, size: WidgetSize) {
         return
     }
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.Bottom) {
-        Text("${c.score}", style = numerals(bandColor, 32))
+        Text(c.scoreText, style = numerals(bandColor, 32))
         Spacer(GlanceModifier.width(6.dp))
-        Text(c.band?.wire?.uppercase().orEmpty(), style = label(bandColor), maxLines = 1)
+        Text(c.bandLabel, style = label(bandColor), maxLines = 1)
         c.forecast?.let {
             Spacer(GlanceModifier.width(10.dp))
             Text("tmrw $it", style = label(OnDark), maxLines = 1)

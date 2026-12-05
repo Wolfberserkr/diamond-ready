@@ -29,7 +29,17 @@ data class WidgetContent(
     val checklist: List<ChecklistItem>,
     val asOf: String?,
     val signedOut: Boolean,
-)
+    /** A snapshot exists: draw the layout (level, stats, checklist) even while today's readiness is still null. */
+    val hasData: Boolean,
+) {
+    /** The score, or "--" before the day's sleep data has synced. */
+    val scoreText: String get() = score?.toString() ?: "--"
+
+    /** The server's band in capitals, or "WAITING" (for sleep data) when the day has no readiness yet. */
+    val bandLabel: String get() = band?.wire?.uppercase() ?: if (score == null) WAITING else ""
+}
+
+private const val WAITING = "WAITING"
 
 private const val MAX_ITEMS = 6
 
@@ -51,6 +61,7 @@ fun widgetContent(size: WidgetSize, s: Snapshot?, signedOut: Boolean, asOf: Stri
         },
         asOf = asOf,
         signedOut = signedOut,
+        hasData = s != null,
     )
 }
 
