@@ -78,8 +78,9 @@ fun TodayScreen(vm: TodayViewModel = viewModel()) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Stable keys: an error row appearing must not remount (and replay) the dial below it.
             state.error?.let { msg ->
-                item {
+                item(key = "error") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         TextButton(onClick = vm::clearError) { Text("Dismiss") }
@@ -87,7 +88,7 @@ fun TodayScreen(vm: TodayViewModel = viewModel()) {
                 }
             }
             if (day == null) {
-                item {
+                item(key = "empty") {
                     Text(
                         if (refreshing) "Loading..." else "No data yet. Pull down to refresh.",
                         style = MaterialTheme.typography.bodyLarge,
@@ -109,21 +110,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(
     pending: Set<String>,
     onTick: (String) -> Unit,
 ) {
-    item {
+    item(key = "dial") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             day.readiness?.let { ReadinessDial(it) }
             asOf?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         }
     }
     day.readiness?.why?.takeIf { it.isNotEmpty() }?.let { why ->
-        item {
+        item(key = "why") {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 why.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
             }
         }
     }
-    day.metrics?.let { m -> item { MetricsRow(m) } }
-    day.forecast?.let { f -> item { ForecastCard(f) } }
+    day.metrics?.let { m -> item(key = "metrics") { MetricsRow(m) } }
+    day.forecast?.let { f -> item(key = "forecast") { ForecastCard(f) } }
     GROUPS.forEach { (key, title) ->
         val items = day.checklist.filter { it.group == key }
         if (items.isNotEmpty()) {
@@ -197,6 +198,8 @@ private fun ChecklistRow(item: ChecklistItem, pending: Boolean, onTick: (String)
     val pop = remember { Animatable(1f) }
     var wasDone by remember { mutableStateOf(item.done) }
     LaunchedEffect(item.done) {
+        // A failed tick flips done back mid-pop; never leave the box enlarged.
+        if (!item.done) pop.snapTo(1f)
         if (item.done && !wasDone) {
             pop.animateTo(1.15f, tween(Motion.POP_MS / 2))
             pop.animateTo(1f, tween(Motion.POP_MS / 2))

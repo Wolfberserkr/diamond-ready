@@ -19,8 +19,10 @@ object Motion {
     const val TAB_MS = 200
     const val SWEEP_MS = 600
     const val BAR_MS = 500
-    const val BAR_STAGGER_MS = 60
+    const val BAR_STAGGER_MS = 30
     const val POP_MS = 150
+    /** Banner slide in/out. */
+    const val BANNER_SLIDE_MS = SWEEP_MS / 2
     const val BANNER_HOLD_MS = 3000L
 }
 

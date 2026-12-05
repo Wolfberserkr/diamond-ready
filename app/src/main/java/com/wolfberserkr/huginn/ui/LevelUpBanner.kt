@@ -42,6 +42,7 @@ import com.wolfberserkr.huginn.core.ui.message
 import com.wolfberserkr.huginn.ui.motion.Motion
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.OnDark
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -71,7 +72,18 @@ class LevelUpViewModel : ViewModel() {
         }
     }
 
-    fun dismiss() = next()
+    /**
+     * Dismisses [up] if it is still the one showing (a tap and the hold timer can race), then shows the
+     * next one after the banner has slid away, so queued banners never just swap text.
+     */
+    fun dismiss(up: LevelUp) {
+        if (_current.value != up) return
+        _current.value = null
+        viewModelScope.launch {
+            delay(Motion.BANNER_SLIDE_MS.toLong())
+            if (_current.value == null) next()
+        }
+    }
 
     private fun next() {
         val q = queue.value
@@ -82,7 +94,7 @@ class LevelUpViewModel : ViewModel() {
 
 /** Slides down from the top for a few seconds, e.g. "STRENGTH reached level 4"; tap dismisses. */
 @Composable
-fun LevelUpBanner(up: LevelUp?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun LevelUpBanner(up: LevelUp?, onDismiss: (LevelUp) -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     // Keep the last text while the banner slides away.
     var shown by remember { mutableStateOf(up) }
@@ -90,15 +102,15 @@ fun LevelUpBanner(up: LevelUp?, onDismiss: () -> Unit, modifier: Modifier = Modi
     LaunchedEffect(up) {
         if (up != null) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            kotlinx.coroutines.delay(Motion.BANNER_HOLD_MS)
-            onDismiss()
+            delay(Motion.BANNER_HOLD_MS)
+            onDismiss(up)
         }
     }
     AnimatedVisibility(
         visible = up != null,
         modifier = modifier,
-        enter = slideInVertically(tween(Motion.SWEEP_MS / 2)) { -it } + fadeIn(tween(Motion.SWEEP_MS / 2)),
-        exit = slideOutVertically(tween(Motion.SWEEP_MS / 2)) { -it } + fadeOut(tween(Motion.SWEEP_MS / 2)),
+        enter = slideInVertically(tween(Motion.BANNER_SLIDE_MS)) { -it } + fadeIn(tween(Motion.BANNER_SLIDE_MS)),
+        exit = slideOutVertically(tween(Motion.BANNER_SLIDE_MS)) { -it } + fadeOut(tween(Motion.BANNER_SLIDE_MS)),
     ) {
         Row(
             Modifier
@@ -107,7 +119,7 @@ fun LevelUpBanner(up: LevelUp?, onDismiss: () -> Unit, modifier: Modifier = Modi
                 .height(IntrinsicSize.Min)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xFF1A1A1A))
-                .clickable(onClick = onDismiss),
+                .clickable { up?.let(onDismiss) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(2.dp).fillMaxHeight().background(Amber))
