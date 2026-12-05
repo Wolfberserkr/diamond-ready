@@ -1,0 +1,72 @@
+package com.wolfberserkr.huginn
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.wolfberserkr.huginn.core.data.SessionState
+import com.wolfberserkr.huginn.ui.AppNav
+import com.wolfberserkr.huginn.ui.login.LoginScreen
+import com.wolfberserkr.huginn.ui.theme.Black
+import com.wolfberserkr.huginn.ui.theme.HuginnTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Result ignored: without the permission, notifications are simply skipped.
+            registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                .launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        setContent {
+            HuginnTheme {
+                Root()
+            }
+        }
+    }
+}
+
+/** How long launch waits for the stored session before showing the cached Today screen anyway. */
+private const val SESSION_CHECK_MS = 5_000L
+
+@Composable
+private fun Root() {
+    // null = still checking the persisted session (at most SESSION_CHECK_MS).
+    var session by remember { mutableStateOf<SessionState?>(null) }
+    // Raised when the session is revoked or rejected while the app runs (e.g. a global sign-out elsewhere).
+    val signedOut by AppGraph.authGate.signedOut.collectAsState()
+    LaunchedEffect(Unit) {
+        session = try {
+            withTimeoutOrNull(SESSION_CHECK_MS) { AppGraph.api.sessionState() } ?: SessionState.UNKNOWN
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SessionState.UNKNOWN
+        }
+    }
+    when {
+        session == null -> Box(Modifier.fillMaxSize().background(Black))
+        // Only a definite sign-out shows login. SIGNED_IN (possibly offline) and UNKNOWN (still loading or
+        // refreshing, e.g. no network) show the cached Today screen.
+        signedOut || session == SessionState.SIGNED_OUT -> LoginScreen(AppGraph.api) { session = SessionState.SIGNED_IN }
+        else -> AppNav()
+    }
+}
