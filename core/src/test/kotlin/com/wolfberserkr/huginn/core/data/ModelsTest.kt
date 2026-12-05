@@ -85,4 +85,18 @@ class ModelsTest {
         val text = HuginnJson.encodeToString(Snapshot.serializer(), snap)
         assertEquals(snap, Json.decodeFromString(Snapshot.serializer(), text))
     }
+
+    @Test fun oldCacheWithoutBodyFieldsDecodes() {
+        val old = """{"today":null,"stats":[],"history":[],"fetchedAt":5}"""
+        val snap = HuginnJson.decodeFromString(Snapshot.serializer(), old)
+        assertEquals(emptyList(), snap.weighIns)
+        assertEquals(emptyList(), snap.bodyFat)
+        assertEquals(5L, snap.fetchedAt)
+    }
+
+    @Test fun bodyFatRoundTrips() {
+        val snap = Snapshot(null, emptyList(), emptyList(), 1L, listOf(WeighIn("2026-12-01", 97.1)), listOf(BodyFatPoint("2026-12-01", 24.3)))
+        val text = HuginnJson.encodeToString(Snapshot.serializer(), snap)
+        assertEquals(snap, HuginnJson.decodeFromString(Snapshot.serializer(), text))
+    }
 }

@@ -77,4 +77,50 @@ class SyncWeightsTest {
         val up = mutableListOf<WeighIn>()
         assertEquals(2, syncWeights(HcStatus.NO_BACKGROUND, Reader(recs), api(up), Store()))
     }
+
+    // ---- history backfill ----
+    private class Flag(var isDone: Boolean = false) : BackfillFlag {
+        var marks = 0
+        override suspend fun done() = isDone
+        override suspend fun markDone() { marks++; isDone = true }
+    }
+
+    private val now = Instant.parse("2026-12-05T12:00:00Z")
+    private val old = RawWeight(Instant.parse("2026-01-10T11:00:00Z"), 101.0)
+
+    @Test fun backfillReadsFourHundredDaysOnce() = runBlocking {
+        val last = Instant.parse("2026-12-04T12:00:00Z")
+        val store = Store(last); val flag = Flag(); val up = mutableListOf<WeighIn>()
+        val reader = Reader(listOf(old) + recs)
+        syncWeights(HcStatus.READY, reader, api(up), store, historyGranted = true, backfill = flag) { now }
+        assertEquals(now.minus(java.time.Duration.ofDays(HISTORY_BACKFILL_DAYS)), reader.since)
+        assertEquals(listOf(WeighIn("2026-01-10", 101.0), WeighIn("2026-12-04", 98.0), WeighIn("2026-12-05", 97.5)), up)
+        assertEquals(1, flag.marks)
+        assertEquals(Instant.parse("2026-12-05T11:00:00Z"), store.value)
+        syncWeights(HcStatus.READY, reader, api(up), store, historyGranted = true, backfill = flag) { now }
+        assertEquals(Instant.parse("2026-12-05T11:00:00Z"), reader.since)
+        assertEquals(1, flag.marks)
+    }
+
+    @Test fun backfillNeedsHistoryGrant() = runBlocking {
+        val last = Instant.parse("2026-12-01T00:00:00Z"); val flag = Flag(); val reader = Reader(emptyList())
+        syncWeights(HcStatus.READY, reader, api(mutableListOf()), Store(last), historyGranted = false, backfill = flag) { now }
+        assertEquals(last, reader.since)
+        assertEquals(0, flag.marks)
+    }
+
+    @Test fun backfillMarkedDoneWhenNothingNew() = runBlocking {
+        val flag = Flag(); val up = mutableListOf<WeighIn>()
+        assertEquals(0, syncWeights(HcStatus.READY, Reader(emptyList()), api(up), Store(), historyGranted = true, backfill = flag) { now })
+        assertEquals(1, flag.marks)
+        assertEquals(emptyList(), up)
+    }
+
+    @Test fun failedBackfillUploadIsRetried() = runBlocking {
+        val flag = Flag()
+        assertFailsWith<IllegalStateException> {
+            syncWeights(HcStatus.READY, Reader(recs), api(mutableListOf(), fail = true), Store(), historyGranted = true, backfill = flag) { now }
+        }
+        assertEquals(0, flag.marks)
+    }
 }

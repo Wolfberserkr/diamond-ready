@@ -2,11 +2,21 @@ package com.wolfberserkr.huginn.core.health
 
 import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.WeighIn
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.round
 
 private val ARUBA: ZoneId = ZoneId.of("America/Aruba")
+
+/** One-time Health Connect history import once history access is granted (the server's `maxPastDays`). */
+const val HISTORY_BACKFILL_DAYS = 400L
+
+/** Whether the one-time history import has run. */
+interface BackfillFlag {
+    suspend fun done(): Boolean
+    suspend fun markDone()
+}
 
 /** First-sync lookback used by the Health Connect reader when there is no `lastSync` yet. */
 const val FIRST_SYNC_LOOKBACK_DAYS = 30L
@@ -71,15 +81,31 @@ interface LastSyncStore {
 /**
  * Uploads new weigh-ins when Health Connect is [HcStatus.READY] or [HcStatus.NO_BACKGROUND] (foreground reads work); returns the server's `added` count, 0 otherwise.
  * `lastSync` advances only after a successful upload, to the latest record time uploaded.
+ *
+ * History import: when [historyGranted] and [backfill] has not run, reads [HISTORY_BACKFILL_DAYS] back and uploads
+ * everything read (the server skips dates it already has), then marks the backfill done, even when nothing was read.
+ * A failed upload leaves it not done, so the next sync retries.
  */
-suspend fun syncWeights(status: HcStatus, reader: WeightReader, api: HuginnApi, lastSync: LastSyncStore): Int {
+suspend fun syncWeights(
+    status: HcStatus,
+    reader: WeightReader,
+    api: HuginnApi,
+    lastSync: LastSyncStore,
+    historyGranted: Boolean = false,
+    backfill: BackfillFlag? = null,
+    now: () -> Instant = Instant::now,
+): Int {
     if (status != HcStatus.READY && status != HcStatus.NO_BACKGROUND) return 0
     val last = lastSync.load()
-    val records = reader.read(last)
-    val fresh = records.filter { last == null || it.time.isAfter(last) }
-    val uploads = weighInsToUpload(fresh, last)
-    if (uploads.isEmpty()) return 0
-    val added = api.uploadWeights(uploads)
-    lastSync.save(fresh.maxOf { it.time })
+    val backfilling = historyGranted && backfill != null && !backfill.done()
+    val records = reader.read(if (backfilling) now().minus(Duration.ofDays(HISTORY_BACKFILL_DAYS)) else last)
+    val fresh = if (backfilling) records else records.filter { last == null || it.time.isAfter(last) }
+    val uploads = weighInsToUpload(fresh, if (backfilling) null else last)
+    val added = if (uploads.isEmpty()) 0 else api.uploadWeights(uploads)
+    if (uploads.isNotEmpty()) {
+        val newest = fresh.maxOf { it.time }
+        if (last == null || newest.isAfter(last)) lastSync.save(newest)
+    }
+    if (backfilling) backfill!!.markDone()
     return added
 }
