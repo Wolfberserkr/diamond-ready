@@ -1,5 +1,7 @@
 package com.wolfberserkr.huginn.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.wolfberserkr.huginn.ui.motion.Motion
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.stats.StatsScreen
 import com.wolfberserkr.huginn.ui.today.TodayScreen
@@ -42,10 +45,13 @@ fun AppNav() {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(Black)) {
-            when (selected) {
-                0 -> TodayScreen()
-                1 -> StatsScreen()
-                else -> TrendsScreen()
+            // Screens remount on each switch, so their entrance animations replay.
+            Crossfade(targetState = selected, animationSpec = tween(Motion.TAB_MS), label = "tab") { tab ->
+                when (tab) {
+                    0 -> TodayScreen()
+                    1 -> StatsScreen()
+                    else -> TrendsScreen()
+                }
             }
         }
     }
