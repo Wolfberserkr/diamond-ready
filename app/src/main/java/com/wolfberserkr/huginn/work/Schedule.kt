@@ -11,12 +11,15 @@ import java.util.concurrent.TimeUnit
 object Schedule {
     const val UNIQUE_NAME = "huginn-refresh"
 
-    /** Enqueues the hourly refresh once; KEEP leaves an already-scheduled one untouched. */
+    /**
+     * Enqueues the hourly refresh. UPDATE (WorkManager 2.8+) applies a changed interval or constraints to an
+     * existing install without resetting its schedule; KEEP would never apply them.
+     */
     fun enqueue(context: Context) {
         val request = PeriodicWorkRequestBuilder<RefreshWorker>(60, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            .enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }
