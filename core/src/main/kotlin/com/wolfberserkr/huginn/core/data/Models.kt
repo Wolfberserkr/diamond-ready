@@ -69,7 +69,8 @@ data class EventRow(
 /**
  * [today] is the newest `huginn_days` row (the server's wake-to-wake day); [history] is newest first.
  * [weighIns] are the owner's weigh-ins in the fetched window (oldest first); [bodyFat] is read on the phone from
- * Health Connect; [xp] is the last 30 days of the XP ledger. All default to empty so an older cache still decodes.
+ * Health Connect. Both default to empty so an older cache still decodes. [xp] is the last 30 days of the XP ledger,
+ * or null when it has not been loaded (a failed read, or a cache from before it existed): not the same as no XP.
  */
 @Serializable
 data class Snapshot(
@@ -79,7 +80,7 @@ data class Snapshot(
     val fetchedAt: Long,
     val weighIns: List<WeighIn> = emptyList(),
     val bodyFat: List<BodyFatPoint> = emptyList(),
-    val xp: List<XpRow> = emptyList(),
+    val xp: List<XpRow>? = null,
 )
 
 /** A `huginn_xp` ledger row: XP a stat earned (or lost to decay, negative) from one [source] on [localDate]. */

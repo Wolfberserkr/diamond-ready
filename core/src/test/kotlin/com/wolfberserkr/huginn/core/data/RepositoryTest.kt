@@ -194,4 +194,31 @@ class RepositoryTest {
         repo.refresh()
         assertEquals(emptyList(), repo.snapshot.value!!.bodyFat)
     }
+
+    // ---- XP ledger ----
+    private val ledger = listOf(XpRow("2026-12-04", "rec", 10.0, "hrv"))
+
+    @Test fun failedXpReadKeepsPrevious() = runTest {
+        var next: List<XpRow>? = ledger
+        val repo = Repository(FakeApi { snap().copy(xp = next) }, MemStore()) { 0L }
+        repo.refresh()
+        next = null
+        repo.refresh()
+        assertEquals(ledger, repo.snapshot.value!!.xp)
+    }
+
+    @Test fun failedXpReadOnColdStartKeepsCached() = runTest {
+        val repo = Repository(FakeApi { snap().copy(xp = null) }, MemStore(snap().copy(xp = ledger))) { 0L }
+        repo.refresh()
+        assertEquals(ledger, repo.snapshot.value!!.xp)
+    }
+
+    @Test fun loadedEmptyXpReplacesPrevious() = runTest {
+        var next: List<XpRow>? = ledger
+        val repo = Repository(FakeApi { snap().copy(xp = next) }, MemStore()) { 0L }
+        repo.refresh()
+        next = emptyList()
+        repo.refresh()
+        assertEquals(emptyList(), repo.snapshot.value!!.xp)
+    }
 }

@@ -140,22 +140,23 @@ class SupabaseHuginnApi(
 
     /**
      * The XP ledger (`huginn_xp`, owner-only by RLS) for the [DETAIL_WINDOW_DAYS] days ending at [today], for the stat
-     * detail sheets. A failed read gives no rows rather than failing the whole snapshot.
+     * detail sheets. A failed read gives null ("not loaded", which the repository fills from the previous snapshot)
+     * rather than failing the whole snapshot or claiming no XP. Newest first, so a row cap would drop the oldest.
      */
-    private suspend fun xpSince(today: String?): List<XpRow> {
+    private suspend fun xpSince(today: String?): List<XpRow>? {
         if (today == null) return emptyList()
         return try {
             val from = LocalDate.parse(today).minusDays((DETAIL_WINDOW_DAYS - 1).toLong()).toString()
             val raw = client.from("huginn_xp").select(Columns.list("local_date", "stat", "amount", "source", "ref")) {
                 filter { gte("local_date", from) }
-                order("local_date", Order.ASCENDING)
+                order("local_date", Order.DESCENDING)
             }.data
             HuginnJson.decodeFromString(ListSerializer(XpRow.serializer()), raw)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("SupabaseHuginnApi", "xp ledger read failed", e)
-            emptyList()
+            null
         }
     }
 

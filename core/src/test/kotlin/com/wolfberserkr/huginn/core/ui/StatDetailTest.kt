@@ -150,4 +150,20 @@ class StatDetailTest {
         assertEquals("Loses 1% a day after 7 days without XP", det.earns.last())
         assertEquals("Loses 1% a day after 14 days without XP", statDetail("phy", snap(listOf(stat("phy"))))!!.earns.last())
     }
+
+    @Test fun ledgerNotLoadedMakesNoClaims() {
+        val det = statDetail("str", snap(listOf(stat("str", fading = true)), emptyList()).copy(xp = null))!!
+        assertNull(det.total)
+        assertTrue(det.recent.isEmpty())
+        assertEquals(listOf("This stat is fading. Earn any XP to stop the 1% daily loss: one gym session (+40)."), det.tips)
+        assertEquals(2, det.standing.size)
+    }
+
+    @Test fun standingTipsAreActionable() {
+        assertEquals("Sleep and protein drive strength: tick your meals so the Protein item fills itself.", statDetail("str", snap(listOf(stat("str"))))!!.standing[1])
+        assertEquals(
+            "Overdue tasks count against the 80% every day: finish or reschedule them.",
+            statDetail("dis", snap(listOf(stat("dis"))))!!.standing[0],
+        )
+    }
 }

@@ -22,7 +22,8 @@ data class StatDetail(
     val tracks: String,
     val earns: List<String>,
     val recent: List<SourceLine>,
-    val total: String,
+    /** Null when the ledger is not loaded: then [recent] is empty and no personal tips are given. */
+    val total: String?,
     val tips: List<String>,
     val standing: List<String>,
 )
@@ -51,7 +52,7 @@ private val GUIDES: Map<String, Guide> = mapOf(
         listOf(Source("gym", "Gym sessions"), Source("pr", "Personal records")),
         listOf("+40 per gym session", "+20 per personal record"),
         7, "one gym session (+40)",
-        listOf("Log every set in THE SYSTEM: PRs are found from logged sets.", "Sleep and protein drive strength: tick Protein daily."),
+        listOf("Log every set in THE SYSTEM: PRs are found from logged sets.", "Sleep and protein drive strength: tick your meals so the Protein item fills itself."),
     ),
     "end" to Guide(
         "Rides, zone-2 minutes and benchmark tests.",
@@ -72,7 +73,7 @@ private val GUIDES: Map<String, Guide> = mapOf(
         listOf(Source("cycle", "Cycle sessions done"), Source("checklist", "Checklist 80% days"), Source("deload", "Deload weeks kept")),
         listOf("+20 per training-cycle session done", "+10 per day with 80% of the checklist done", "+15 per deload week with no hard rides"),
         7, "one day with 80% of the checklist (+10)",
-        listOf("Tick items as you go, not at night.", "Deload weeks count: no hard rides that week is +15."),
+        listOf("Overdue tasks count against the 80% every day: finish or reschedule them.", "Deload weeks count: no hard rides that week is +15."),
     ),
     "phy" to Guide(
         "Weekly weigh-ins, waist and progress toward your checkpoint weight.",
@@ -114,7 +115,8 @@ private class Window(snapshot: Snapshot, stat: String) {
     private val from: String? = today?.minusDays((DETAIL_WINDOW_DAYS - 1).toLong())?.toString()
     private fun inWindow(date: String) = from != null && date >= from && date <= today.toString()
 
-    val rows: List<XpRow> = snapshot.xp.filter { it.stat == stat && inWindow(it.localDate) }
+    val loaded: Boolean = snapshot.xp != null
+    val rows: List<XpRow> = snapshot.xp.orEmpty().filter { it.stat == stat && inWindow(it.localDate) }
     val history = snapshot.history.filter { inWindow(it.localDate) }
     val days: Int = history.size
     val weeks: Int = maxOf(1, (days / 7.0).roundToInt())
@@ -146,7 +148,7 @@ fun statDetail(key: String, snapshot: Snapshot, k: Int = 25): StatDetail? {
     }
 
     val known = guide.sources.map { it.id }.toSet()
-    val recent = buildList {
+    val recent = if (!w.loaded) emptyList() else buildList {
         guide.sources.forEach { src ->
             val n = w.count(src.id)
             add(SourceLine(src.label, n, signed(w.sum(src.id)), muted = n == 0))
@@ -160,7 +162,7 @@ fun statDetail(key: String, snapshot: Snapshot, k: Int = 25): StatDetail? {
 
     val tips = buildList {
         if (row.fading) add("This stat is fading. Earn any XP to stop the 1% daily loss: ${guide.quickest}.")
-        if (w.days > 0) addAll(personalTips(key, w, snapshot))
+        if (w.loaded && w.days > 0) addAll(personalTips(key, w, snapshot))
     }.take(MAX_TIPS)
 
     return StatDetail(
@@ -173,7 +175,7 @@ fun statDetail(key: String, snapshot: Snapshot, k: Int = 25): StatDetail? {
         tracks = guide.tracks,
         earns = guide.earns + "Loses 1% a day after ${guide.idleDays} days without XP",
         recent = recent,
-        total = signed(w.rows.sumOf { it.amount }),
+        total = if (w.loaded) signed(w.rows.sumOf { it.amount }) else null,
         tips = tips,
         standing = guide.standing,
     )

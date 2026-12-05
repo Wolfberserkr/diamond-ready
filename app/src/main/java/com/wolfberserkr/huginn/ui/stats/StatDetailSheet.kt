@@ -54,10 +54,15 @@ fun StatDetailSheet(detail: StatDetail, onDismiss: () -> Unit) {
             detail.earns.forEach { Bullet(it, Muted) }
 
             Section("LAST $DETAIL_WINDOW_DAYS DAYS")
-            detail.recent.forEach { SourceRow(it) }
-            Row {
-                Text("Total", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
-                Text(detail.total, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = Amber)
+            val total = detail.total
+            if (total == null) {
+                Text("XP history isn't loaded yet. Pull down on Stats to refresh.", style = MaterialTheme.typography.bodyLarge, color = Muted)
+            } else {
+                detail.recent.forEach { SourceRow(it) }
+                Row {
+                    Text("Total", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                    Text(total, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = Amber)
+                }
             }
 
             Section("HOW TO LEVEL UP")

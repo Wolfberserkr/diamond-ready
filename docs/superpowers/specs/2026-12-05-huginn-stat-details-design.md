@@ -37,7 +37,8 @@ review and push to main"). Every decision below is my call unless marked.
 - The ledger `huginn_xp` (`local_date, stat, amount, source, ref`) is readable by the owner under RLS.
 - `fetchSnapshot` reads rows dated from 30 days before the newest day on, into `Snapshot.xp` (default empty, so old
   caches decode).
-- A failed read gives an empty list and does not fail the snapshot.
+- A failed read gives "not loaded" (null), not an empty list. The repository keeps the previous ledger, and with
+  none the sheet says history isn't loaded and gives no personal tips. (Review fix)
 - **Window:** the last 30 days ending at today's row. `D` = history rows in that window (fewer when data is
   short).
 - Server source names:
@@ -83,7 +84,7 @@ review and push to main"). Every decision below is my call unless marked.
 ## Standing tips (2 per stat)
 - **STR:**
   - Log every set in THE SYSTEM: PRs are found from logged sets.
-  - Sleep and protein drive strength: tick Protein daily.
+  - Sleep and protein drive strength: tick your meals so the Protein item fills itself.
 - **END:**
   - Keep easy rides truly easy. Z2 only counts at HR 115–135.
   - Rides sync from Garmin; no logging needed.
@@ -91,7 +92,7 @@ review and push to main"). Every decision below is my call unless marked.
   - On night shifts, protect one long sleep block plus a short pre-shift nap.
   - Keep wake time steady on days off too.
 - **DIS:**
-  - Tick items as you go, not at night.
+  - Overdue tasks count against the 80% every day: finish or reschedule them.
   - Deload weeks count: no hard rides that week is +15.
 - **PHY:**
   - Weigh at the same time and in the same conditions; the trend matters, not single readings.

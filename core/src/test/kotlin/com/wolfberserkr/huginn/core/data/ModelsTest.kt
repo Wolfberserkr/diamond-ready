@@ -102,7 +102,7 @@ class ModelsTest {
 
     @Test fun oldCacheWithoutXpDecodes() {
         val snap = HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""")
-        assertEquals(emptyList(), snap.xp)
+        assertNull(snap.xp) // not loaded, as opposed to loaded and empty
     }
 
     @Test fun xpRowDecodesFromTableRow() {
