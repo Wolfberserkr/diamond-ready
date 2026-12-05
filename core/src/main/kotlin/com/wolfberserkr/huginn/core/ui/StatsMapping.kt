@@ -5,7 +5,7 @@ import com.wolfberserkr.huginn.core.data.StatRow
 /** One stat (or the overall level) ready to draw. [progress] is 0..1 toward the next level. */
 data class StatCard(val key: String, val label: String, val level: Int, val progress: Float, val fading: Boolean, val eta: String?)
 
-private val STAT_ORDER = listOf(
+internal val STAT_ORDER = listOf(
     "str" to "Strength",
     "end" to "Endurance",
     "rec" to "Recovery",
