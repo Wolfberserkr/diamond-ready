@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 /** Thin wrapper over [TodayController]; all logic lives in :core. */
 class TodayViewModel : ViewModel() {
     private val _showWeigh = MutableStateFlow(false)
-    /** True while the (placeholder) weigh-in entry dialog should show. The real sheet arrives in Task 7. */
+    /** True while the weigh-in sheet should show. */
     val showWeigh: StateFlow<Boolean> = _showWeigh
 
     private val _refreshing = MutableStateFlow(false)

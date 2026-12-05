@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,14 +84,7 @@ fun TodayScreen(vm: TodayViewModel = viewModel()) {
         }
     }
 
-    if (showWeigh) {
-        AlertDialog(
-            onDismissRequest = vm::dismissWeigh,
-            confirmButton = { TextButton(onClick = vm::dismissWeigh) { Text("OK") } },
-            title = { Text("Weigh-in") },
-            text = { Text("Weigh-in entry coming soon") },
-        )
-    }
+    if (showWeigh) WeighInSheet(onDismiss = vm::dismissWeigh)
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(

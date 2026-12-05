@@ -18,7 +18,7 @@ data class TodayState(val day: DayRow?, val asOf: String?, val pending: Set<Stri
 
 /**
  * Today screen logic. [TodayState.day] derives from [Repository.snapshot] with optimistic checklist overrides on top.
- * Taps on `weigh` group items do not call the API; they invoke [onWeigh] (the weight entry sheet arrives in Task 7).
+ * Taps on `weigh` group items do not call the API; they invoke [onWeigh] (the weigh-in sheet).
  */
 class TodayController(
     private val repo: Repository,

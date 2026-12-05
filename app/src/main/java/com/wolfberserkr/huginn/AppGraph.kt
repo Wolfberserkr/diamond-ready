@@ -4,9 +4,9 @@ import android.app.Application
 import android.content.Context
 import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.Repository
-import com.wolfberserkr.huginn.core.work.WeightSync
 import com.wolfberserkr.huginn.data.DataStoreSnapshotStore
 import com.wolfberserkr.huginn.data.SupabaseHuginnApi
+import com.wolfberserkr.huginn.health.HealthConnectWeightSync
 import com.wolfberserkr.huginn.widget.HuginnWidget
 import com.wolfberserkr.huginn.work.Schedule
 import kotlinx.coroutines.CancellationException
@@ -24,15 +24,14 @@ object AppGraph {
     lateinit var repository: Repository
         private set
 
-    /** Task 7 replaces this with the Health Connect implementation. */
-    var weightSync: WeightSync = object : WeightSync {
-        override suspend fun sync() = 0
-    }
+    lateinit var weightSync: HealthConnectWeightSync
+        private set
 
     fun init(context: Context) {
         if (::api.isInitialized) return
         api = SupabaseHuginnApi()
         repository = Repository(api, DataStoreSnapshotStore(context)) { System.currentTimeMillis() }
+        weightSync = HealthConnectWeightSync(context, api)
     }
 }
 

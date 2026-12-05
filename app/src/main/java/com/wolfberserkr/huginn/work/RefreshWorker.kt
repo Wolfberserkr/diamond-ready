@@ -6,7 +6,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.wolfberserkr.huginn.AppGraph
 import com.wolfberserkr.huginn.core.work.RefreshDeps
-import com.wolfberserkr.huginn.core.work.WeightSync
 import com.wolfberserkr.huginn.core.work.runRefresh
 import com.wolfberserkr.huginn.widget.HuginnWidget
 
