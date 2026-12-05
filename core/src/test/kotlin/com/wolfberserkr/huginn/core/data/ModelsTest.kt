@@ -99,4 +99,14 @@ class ModelsTest {
         val text = HuginnJson.encodeToString(Snapshot.serializer(), snap)
         assertEquals(snap, HuginnJson.decodeFromString(Snapshot.serializer(), text))
     }
+
+    @Test fun oldCacheWithoutXpDecodes() {
+        val snap = HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""")
+        assertNull(snap.xp) // not loaded, as opposed to loaded and empty
+    }
+
+    @Test fun xpRowDecodesFromTableRow() {
+        val row = HuginnJson.decodeFromString(XpRow.serializer(), """{"user_id":"u","local_date":"2026-12-05","stat":"rec","amount":10,"source":"hrv","ref":"2026-12-05"}""")
+        assertEquals(XpRow("2026-12-05", "rec", 10.0, "hrv", "2026-12-05"), row)
+    }
 }

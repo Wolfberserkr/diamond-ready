@@ -32,7 +32,9 @@ class Repository(
     suspend fun refresh(): Result<Snapshot> = try {
         val fetched = api.fetchSnapshot()
         val fat = readBodyFat() ?: previousBodyFat()
-        val fresh = fetched.copy(fetchedAt = clock(), bodyFat = fat)
+        // A failed ledger read (null) keeps the previous ledger, so the stat sheets never present "no XP" as fact.
+        val xp = fetched.xp ?: previous()?.xp
+        val fresh = fetched.copy(fetchedAt = clock(), bodyFat = fat, xp = xp)
         try {
             store.save(fresh)
         } catch (e: CancellationException) {
@@ -60,14 +62,16 @@ class Repository(
 
     private suspend fun previousBodyFat(): List<BodyFatPoint> {
         if (bodyFat == null) return emptyList()
-        val prev = _snapshot.value ?: try {
-            store.load()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        return prev?.bodyFat ?: emptyList()
+        return previous()?.bodyFat ?: emptyList()
+    }
+
+    /** The snapshot in memory, else the stored one; null when neither is there or the store fails. */
+    private suspend fun previous(): Snapshot? = _snapshot.value ?: try {
+        store.load()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**

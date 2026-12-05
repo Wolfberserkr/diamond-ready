@@ -1,6 +1,7 @@
 package com.wolfberserkr.huginn.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +34,7 @@ import com.wolfberserkr.huginn.core.ui.StatCard
 import com.wolfberserkr.huginn.core.ui.hexagon
 import com.wolfberserkr.huginn.core.ui.overall
 import com.wolfberserkr.huginn.core.ui.statCards
+import com.wolfberserkr.huginn.core.ui.statDetail
 import com.wolfberserkr.huginn.ui.SnapshotViewModel
 import com.wolfberserkr.huginn.ui.motion.Motion
 import com.wolfberserkr.huginn.ui.motion.animatedValue
@@ -59,6 +63,8 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
     val cards = remember(stats) { stats?.let(::statCards).orEmpty() }
     val total = remember(stats) { stats?.let { overall(it) } }
     val hex = remember(cards) { hexagon(cards) }
+    var open by remember { mutableStateOf<String?>(null) }
+    val detail = remember(open, snap) { open?.let { key -> snap?.let { statDetail(key, it) } } }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -79,13 +85,19 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
                     )
                 }
             }
-            hex?.let { item(key = "hex") { StatHexagon(it) } }
+            hex?.let { item(key = "hex") { StatHexagon(it) { i -> cards.getOrNull(i)?.let { c -> open = c.key } } } }
             total?.let { item(key = "overall") { OverallCard(it) } }
             // Bars fill top to bottom, overall first.
             val first = if (total != null) 1 else 0
-            itemsIndexed(cards, key = { _, c -> c.key }) { i, c -> StatCardView(c, (first + i) * Motion.BAR_STAGGER_MS) }
+            itemsIndexed(cards, key = { _, c -> c.key }) { i, c ->
+                StatCardView(c, (first + i) * Motion.BAR_STAGGER_MS, Modifier.clickable(onClickLabel = "Details") { open = c.key })
+            }
+            item(key = "hint") {
+                Text("Tap a stat for what feeds it and how to level it up.", style = MaterialTheme.typography.labelMedium, color = Muted)
+            }
         }
     }
+    detail?.let { StatDetailSheet(it, onDismiss = { open = null }) }
 }
 
 @Composable
@@ -100,9 +112,9 @@ private fun OverallCard(card: StatCard) {
 }
 
 @Composable
-private fun StatCardView(card: StatCard, delayMs: Int) {
+private fun StatCardView(card: StatCard, delayMs: Int, modifier: Modifier = Modifier) {
     val fill = rememberFill(card.progress, delayMs)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(card.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (card.fading) {
@@ -133,7 +145,7 @@ private fun rememberFill(progress: Float, delayMs: Int): Fill {
 
 /** Amber fill over a dark track; [progress] is 0..1. */
 @Composable
-private fun XpBar(progress: Float) {
+internal fun XpBar(progress: Float) {
     val p = progress.coerceIn(0f, 1f)
     Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF2A2A2A))) {
         if (p > 0f) Box(Modifier.weight(p).fillMaxSize().background(Amber))

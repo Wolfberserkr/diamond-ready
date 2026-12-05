@@ -1,14 +1,17 @@
 package com.wolfberserkr.huginn.ui.stats
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.drawText
@@ -20,8 +23,10 @@ import com.wolfberserkr.huginn.ui.motion.rememberEntrance
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Muted
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -29,13 +34,24 @@ import kotlin.math.sin
  * the amber shape grows from the centre on open and glides to new values after a refresh.
  */
 @Composable
-fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier) {
+fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier, onAxis: (Int) -> Unit = {}) {
     val entrance by rememberEntrance()
     val values = hex.axes.map { animatedValue(it.value / hex.scaleMax) }
     val measurer = rememberTextMeasurer()
     val tagStyle = MaterialTheme.typography.labelMedium.copy(color = Muted)
     val n = hex.axes.size
-    Box(modifier.fillMaxWidth().height(240.dp)) {
+    val tap by rememberUpdatedState(onAxis)
+    Box(
+        modifier.fillMaxWidth().height(240.dp).pointerInput(n) {
+            // The nearest corner by angle from the centre: axis 0 points up, then clockwise every 60°.
+            detectTapGestures { p ->
+                if (n == 0) return@detectTapGestures
+                val a = atan2(p.y - size.height / 2f, p.x - size.width / 2f) + PI / 2
+                val step = 2 * PI / n
+                tap((((a % (2 * PI) + 2 * PI) % (2 * PI)) / step).roundToInt() % n)
+            }
+        },
+    ) {
         Canvas(Modifier.fillMaxWidth().height(240.dp)) {
             val c = Offset(size.width / 2, size.height / 2)
             val outer = min(size.width, size.height) / 2 - 22.dp.toPx()
