@@ -10,7 +10,9 @@
   streak.
 
 ## Decisions
-- **Target:** 8,000 steps. (Owner)
+- **Target:** 8,000 steps. (Owner) Read from the owner's existing `stepTarget` setting, the same goal the bot's
+  evening steps nudge uses. Its default changes from 10,000 to 8,000, so there is one goal; it can be changed
+  through the bot. (Review fix)
 - **From today on:** the item appears only on days from **2026-12-05**. Earlier days keep their checklists, XP and
   streak unchanged when the server replays history. (Owner)
 - **Group:** `training`, which the app already shows. No app update is needed. (My call)
