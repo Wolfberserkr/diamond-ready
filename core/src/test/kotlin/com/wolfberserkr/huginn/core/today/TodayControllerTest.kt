@@ -144,4 +144,23 @@ class TodayControllerTest {
         assertEquals(1, f.api.computeCalls)
         assertEquals(2, f.api.fetchCalls)
     }
+
+    private class Sync(val fail: Boolean = false) : com.wolfberserkr.huginn.core.work.WeightSync {
+        var calls = 0
+        override suspend fun sync(): Int { calls++; if (fail) throw IllegalStateException("hc"); return 1 }
+    }
+
+    @Test fun refreshRunsForegroundWeightSyncBeforeComputeAndSwallowsItsErrors() = runTest {
+        for (sync in listOf(Sync(), Sync(fail = true))) {
+            val initial = day(item("fuel:water"))
+            val api = FakeApi(Snapshot(initial, emptyList(), listOf(initial), 0L))
+            val repo = Repository(api, MemStore()) { 0L }
+            val c = TodayController(repo, api, backgroundScope, sync)
+            c.refresh()
+            runCurrent()
+            assertEquals(1, sync.calls)
+            assertEquals(1, api.computeCalls)
+            assertNull(c.state.value.error)
+        }
+    }
 }

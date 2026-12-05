@@ -72,4 +72,9 @@ class SyncWeightsTest {
         assertEquals(0, syncWeights(HcStatus.READY, reader, api(mutableListOf()), Store(last)))
         assertEquals(last, reader.since)
     }
+
+    @Test fun noBackgroundStillSyncsInForeground() = runBlocking {
+        val up = mutableListOf<WeighIn>()
+        assertEquals(2, syncWeights(HcStatus.NO_BACKGROUND, Reader(recs), api(up), Store()))
+    }
 }

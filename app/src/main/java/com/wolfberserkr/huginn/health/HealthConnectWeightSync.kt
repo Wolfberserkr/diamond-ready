@@ -1,10 +1,13 @@
 package com.wolfberserkr.huginn.health
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
+import androidx.health.connect.client.feature.HealthConnectFeatures
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -74,14 +77,30 @@ class HealthConnectWeightSync(
             null
         }
 
+    @OptIn(ExperimentalFeatureAvailabilityApi::class)
+    private fun backgroundReadAvailable(client: HealthConnectClient): Boolean =
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
+    /** What to ask Health Connect for: weight, plus background read where the device supports it. */
+    suspend fun permissionsToRequest(): Set<String> {
+        val client = client() ?: return setOf(HealthPermissions.WEIGHT)
+        return if (backgroundReadAvailable(client)) {
+            setOf(HealthPermissions.WEIGHT, HealthPermissions.BACKGROUND)
+        } else {
+            setOf(HealthPermissions.WEIGHT)
+        }
+    }
+
     /** Suspends because the granted-permission lookup does. Never throws except on cancellation. */
     suspend fun availability(): HcStatus {
         val client = client() ?: return HcStatus.NOT_INSTALLED
         return try {
-            if (client.permissionController.getGrantedPermissions().containsAll(HealthPermissions.PERMISSIONS)) {
-                HcStatus.READY
-            } else {
-                HcStatus.NO_PERMISSION
+            val granted = client.permissionController.getGrantedPermissions()
+            when {
+                HealthPermissions.WEIGHT !in granted -> HcStatus.NO_PERMISSION
+                HealthPermissions.BACKGROUND !in granted && backgroundReadAvailable(client) -> HcStatus.NO_BACKGROUND
+                else -> HcStatus.READY
             }
         } catch (e: CancellationException) {
             throw e
@@ -97,6 +116,7 @@ class HealthConnectWeightSync(
         return try {
             syncWeights(status, HealthConnectReader(client), api, lastSync)
         } catch (e: SecurityException) {
+            Log.w("HealthConnectWeightSync", "Health Connect read denied (status=$status)", e)
             0
         }
     }

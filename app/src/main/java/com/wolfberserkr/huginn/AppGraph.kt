@@ -24,6 +24,9 @@ object AppGraph {
     lateinit var repository: Repository
         private set
 
+    /** Outlives screens, so a save/compute/refresh started from a sheet survives the sheet being dismissed. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     lateinit var weightSync: HealthConnectWeightSync
         private set
 

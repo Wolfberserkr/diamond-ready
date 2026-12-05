@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.wolfberserkr.huginn.AppGraph
 import com.wolfberserkr.huginn.core.data.WeighIn
 import com.wolfberserkr.huginn.core.health.HcStatus
+import com.wolfberserkr.huginn.core.health.typedSaveMessage
 import com.wolfberserkr.huginn.core.health.typedWeighInDate
 import com.wolfberserkr.huginn.core.health.validateTypedKg
 import com.wolfberserkr.huginn.core.health.weighInSheetState
@@ -39,7 +40,9 @@ import java.time.Instant
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeighInSheet(onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    // App-level scope: dismissing the sheet must not cancel an in-flight upload, compute or refresh.
+    val scope = AppGraph.appScope
+    val uiScope = rememberCoroutineScope() // only for launching the permission UI on the main thread
     var status by remember { mutableStateOf<HcStatus?>(null) }
     var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -74,11 +77,11 @@ fun WeighInSheet(onDismiss: () -> Unit) {
         val added = AppGraph.weightSync.sync()
         if (added > 0) afterUpload()
         refreshStatus()
-        return if (added > 0) "Added $added weigh-in${if (added == 1) "" else "s"}" else "No new weigh-ins found"
+        return if (added > 0) typedSaveMessage(added) else "No new weigh-ins found"
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(HealthPermissions.requestContract()) { granted ->
-        if (granted.containsAll(HealthPermissions.PERMISSIONS)) {
+        if (HealthPermissions.WEIGHT in granted) {
             run { syncNow() }
         } else {
             scope.launch { refreshStatus() }
@@ -98,13 +101,20 @@ fun WeighInSheet(onDismiss: () -> Unit) {
             if (sheet?.showSync == true) {
                 if (status == HcStatus.NO_PERMISSION) {
                     Button(
-                        onClick = { permissionLauncher.launch(HealthPermissions.PERMISSIONS) },
+                        onClick = { uiScope.launch { permissionLauncher.launch(AppGraph.weightSync.permissionsToRequest()) } },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Grant Health Connect access") }
                 } else {
                     Button(onClick = { run { syncNow() } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text("Sync from Health Connect")
+                    }
+                    if (sheet.showBackgroundPrompt) {
+                        OutlinedButton(
+                            onClick = { uiScope.launch { permissionLauncher.launch(AppGraph.weightSync.permissionsToRequest()) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Allow background sync") }
+                        Text("Lets Huginn pick up weigh-ins while the app is closed.", style = MaterialTheme.typography.labelMedium, color = Muted)
                     }
                 }
             }
@@ -127,7 +137,7 @@ fun WeighInSheet(onDismiss: () -> Unit) {
                             val added = AppGraph.api.uploadWeights(listOf(WeighIn(typedWeighInDate(Instant::now), value)))
                             afterUpload()
                             typed = ""
-                            if (added > 0) "Added $added weigh-in${if (added == 1) "" else "s"}" else "Saved"
+                            typedSaveMessage(added)
                         }
                     },
                     enabled = kg != null && !busy,

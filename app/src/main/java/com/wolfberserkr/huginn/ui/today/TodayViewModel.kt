@@ -18,7 +18,7 @@ class TodayViewModel : ViewModel() {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
 
-    private val controller = TodayController(AppGraph.repository, AppGraph.api, viewModelScope) { _showWeigh.value = true }
+    private val controller = TodayController(AppGraph.repository, AppGraph.api, viewModelScope, AppGraph.weightSync) { _showWeigh.value = true }
 
     val state: StateFlow<TodayState> = controller.state
 

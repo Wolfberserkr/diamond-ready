@@ -3,6 +3,7 @@ package com.wolfberserkr.huginn.core.today
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.Repository
+import com.wolfberserkr.huginn.core.work.WeightSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -24,6 +25,8 @@ class TodayController(
     private val repo: Repository,
     private val api: HuginnApi,
     private val scope: CoroutineScope,
+    /** Foreground weigh-in sync run before each refresh (covers devices without background Health Connect reads). */
+    private val weightSync: WeightSync? = null,
     private val onWeigh: () -> Unit = {},
 ) {
     private data class Local(val overrides: Map<String, Boolean> = emptyMap(), val pending: Set<String> = emptySet(), val error: String? = null)
@@ -72,6 +75,13 @@ class TodayController(
     /** `compute` then a snapshot refresh. The returned [Job] completes when both are done (drives the pull-to-refresh spinner). */
     fun refresh(): Job = scope.launch {
         local.update { it.copy(error = null) }
+        try {
+            weightSync?.sync()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // best effort; the hourly worker retries
+        }
         try {
             api.compute()
         } catch (e: CancellationException) {
