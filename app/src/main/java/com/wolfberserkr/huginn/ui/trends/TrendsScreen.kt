@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,6 +48,7 @@ import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.Muted
 import com.wolfberserkr.huginn.ui.theme.OnDark
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val CardColor = Color(0xFF1A1A1A)
@@ -71,13 +73,23 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
     var scrubIndex by remember(points) { mutableStateOf<Int?>(null) }
     val scrub = Scrub(scrubIndex) { scrubIndex = it }
 
-    var bodyFatAllowed by remember { mutableStateOf(true) } // assume allowed until checked: no button flash
+    // null: Health Connect unavailable (no button, the permission screen may not exist); true until checked: no flash.
+    var bodyFatAllowed by remember { mutableStateOf<Boolean?>(true) }
     LaunchedEffect(Unit) { bodyFatAllowed = AppGraph.weightSync.bodyFatAllowed() }
     val permissionLauncher = rememberLauncherForActivityResult(HealthPermissions.requestContract()) { granted ->
         bodyFatAllowed = HealthPermissions.BODY_FAT in granted
-        // Weight sync runs the one-time history import if history access was just granted.
-        AppGraph.appScope.launch { runCatching { AppGraph.weightSync.sync() } }
-        vm.refresh()
+        scope.launch {
+            // Run the one-time history import (if history access was just granted) before refreshing, so the
+            // imported weigh-ins show at once.
+            try {
+                AppGraph.weightSync.sync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // offline: the hourly worker retries
+            }
+            vm.refresh()
+        }
     }
 
     PullToRefreshBox(
@@ -106,6 +118,10 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
                     scrubIndex?.let { points.getOrNull(it) }?.let(::readout) ?: "${points.size} DAYS",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (scrubIndex == null) Muted else OnDark,
+                    // A full readout wraps to two lines; reserve them so the charts do not jump under the finger.
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             // Keys carry the range so a range switch replays the draw-in.
@@ -122,7 +138,7 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
             item(key = "fat-$range") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Sparkline("BODY FAT (%)", points.map { it.bodyFatPct }, "%.1f", scrub, connected = true, empty = "No body-fat readings in this range")
-                    if (!bodyFatAllowed) {
+                    if (bodyFatAllowed == false) {
                         OutlinedButton(onClick = { scope.launch { permissionLauncher.launch(AppGraph.weightSync.permissionsToRequest()) } }) {
                             Text("Allow body fat")
                         }

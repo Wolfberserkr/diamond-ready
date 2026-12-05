@@ -140,8 +140,13 @@ class SupabaseHuginnApi(
      * read gives no weigh-ins rather than failing the whole snapshot.
      */
     private suspend fun weighInsSince(from: String?): List<WeighIn> = try {
+        // Filtered and ordered on the doc's date server-side, so the read stays small after a history import.
         val rows = client.from("viking_docs").select(Columns.list("data")) {
-            filter { eq("coll", "weights") }
+            filter {
+                eq("coll", "weights")
+                if (from != null) gte("data->>date", from)
+            }
+            order("data->>date", Order.ASCENDING)
         }.data
         HuginnJson.parseToJsonElement(rows).jsonArray
             .mapNotNull { row ->
