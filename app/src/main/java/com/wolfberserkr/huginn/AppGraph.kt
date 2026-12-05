@@ -41,8 +41,8 @@ object AppGraph {
     fun init(context: Context) {
         if (::api.isInitialized) return
         api = SupabaseHuginnApi(authGate)
-        repository = Repository(api, DataStoreSnapshotStore(context)) { System.currentTimeMillis() }
         weightSync = HealthConnectWeightSync(context, api)
+        repository = Repository(api, DataStoreSnapshotStore(context), weightSync) { System.currentTimeMillis() }
     }
 }
 
