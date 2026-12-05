@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,25 +18,30 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.wolfberserkr.huginn.core.Band
 import com.wolfberserkr.huginn.core.data.Readiness
+import com.wolfberserkr.huginn.ui.motion.animatedValue
+import com.wolfberserkr.huginn.ui.motion.countText
+import com.wolfberserkr.huginn.ui.motion.rememberEntrance
 import com.wolfberserkr.huginn.ui.theme.Muted
 import com.wolfberserkr.huginn.ui.theme.color
 
-/** Arc dial: score numeral in the band color, optional "calibrating" tag. */
+/** Arc dial: score numeral in the band color, optional "calibrating" tag. The arc sweeps up and the numeral counts up on open. */
 @Composable
 fun ReadinessDial(readiness: Readiness, modifier: Modifier = Modifier) {
     val band = Band.parse(readiness.band) ?: Band.forScore(readiness.score)
     val bandColor = band.color()
+    val entrance by rememberEntrance()
+    val shown = animatedValue(readiness.score.coerceIn(0, 100).toFloat()) * entrance
     Box(modifier = modifier.size(200.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(200.dp)) {
             val stroke = 14.dp.toPx()
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(Color(0xFF1E1E1E), 135f, 270f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            val sweep = 270f * readiness.score.coerceIn(0, 100) / 100f
+            val sweep = 270f * shown / 100f
             drawArc(bandColor, 135f, sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(readiness.score.toString(), style = MaterialTheme.typography.displayLarge, color = bandColor)
+            Text(countText(shown), style = MaterialTheme.typography.displayLarge, color = bandColor)
             Text(band.wire.uppercase(), style = MaterialTheme.typography.titleMedium, color = bandColor)
             if (readiness.calibrating) {
                 Text("calibrating", style = MaterialTheme.typography.labelMedium, color = Muted)

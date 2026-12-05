@@ -1,5 +1,9 @@
 package com.wolfberserkr.huginn.ui.today
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +26,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +47,10 @@ import com.wolfberserkr.huginn.core.data.ChecklistItem
 import com.wolfberserkr.huginn.core.data.DayMetrics
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.Forecast
+import com.wolfberserkr.huginn.ui.motion.Motion
+import com.wolfberserkr.huginn.ui.motion.animatedValue
+import com.wolfberserkr.huginn.ui.motion.countText
+import com.wolfberserkr.huginn.ui.motion.rememberEntrance
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.Muted
@@ -138,24 +154,26 @@ private fun Metric(label: String, value: String?) {
 @Composable
 private fun ForecastCard(f: Forecast) {
     val band = Band.parse(f.band) ?: Band.forScore(f.score)
+    val entrance by rememberEntrance()
+    val shown = animatedValue(f.score.coerceIn(0, 100).toFloat()) * entrance
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Tomorrow", style = MaterialTheme.typography.titleMedium, color = Muted)
-            Text(f.score.toString(), style = MaterialTheme.typography.headlineMedium, color = band.color())
+            Text(countText(shown), style = MaterialTheme.typography.headlineMedium, color = band.color())
             Text(band.wire, style = MaterialTheme.typography.labelMedium, color = band.color())
         }
-        ZoneBar(f.score)
+        ZoneBar(shown / 100f)
         if (f.why.isNotBlank()) Text(f.why, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
-/** Three band zones (low / moderate / ready) with a marker at [score]. */
+/** Three band zones (low / moderate / ready) with a marker at [fraction] (score / 100, animated by the caller). */
 @Composable
-private fun ZoneBar(score: Int) {
+private fun ZoneBar(fraction: Float) {
     val low = Band.MODERATE_MIN.toFloat()
     val mid = (Band.READY_MIN - Band.MODERATE_MIN).toFloat()
     val high = (100 - Band.READY_MIN).toFloat()
-    val frac = score.coerceIn(0, 100) / 100f
+    val frac = fraction.coerceIn(0f, 1f)
     Box(Modifier.fillMaxWidth().height(10.dp)) {
         Row(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))) {
             Box(Modifier.weight(low).fillMaxSize().background(Band.LOW.color().copy(alpha = 0.6f)))
@@ -174,23 +192,47 @@ private fun ZoneBar(score: Int) {
 private fun ChecklistRow(item: ChecklistItem, pending: Boolean, onTick: (String) -> Unit) {
     val weigh = item.group == "weigh"
     val clickable = (item.tappable || weigh) && !pending
+    val haptic = LocalHapticFeedback.current
+    // Pop only when an item flips to done, not when an already-done item first appears.
+    val pop = remember { Animatable(1f) }
+    var wasDone by remember { mutableStateOf(item.done) }
+    LaunchedEffect(item.done) {
+        if (item.done && !wasDone) {
+            pop.animateTo(1.15f, tween(Motion.POP_MS / 2))
+            pop.animateTo(1f, tween(Motion.POP_MS / 2))
+        }
+        wasDone = item.done
+    }
+    val boxColor by animateColorAsState(if (item.done) Amber else Color(0xFF2A2A2A), tween(Motion.POP_MS), label = "box")
+    val tickAlpha by animateFloatAsState(if (item.done) 1f else 0f, tween(Motion.POP_MS), label = "tick")
+    val labelColor by animateColorAsState(if (item.done) Muted else OnDark, tween(Motion.POP_MS), label = "label")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .then(if (clickable) Modifier.clickable { onTick(item.id) } else Modifier)
+            .then(
+                if (clickable) {
+                    Modifier.clickable {
+                        // The tick goes out at once; haptics and animation are cosmetic.
+                        haptic.performHapticFeedback(if (item.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                        onTick(item.id)
+                    }
+                } else Modifier,
+            )
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(22.dp).clip(CircleShape).background(if (item.done) Amber else Color(0xFF2A2A2A)),
+            Modifier.size(22.dp).scale(pop.value).clip(CircleShape).background(boxColor),
             contentAlignment = Alignment.Center,
-        ) { if (item.done) Text("✓", color = Black, style = MaterialTheme.typography.labelMedium.copy(color = Black)) }
+        ) {
+            if (tickAlpha > 0f) Text("✓", color = Black, style = MaterialTheme.typography.labelMedium.copy(color = Black), modifier = Modifier.alpha(tickAlpha))
+        }
         Text(
             item.label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (item.done) Muted else OnDark,
+            color = labelColor,
             modifier = Modifier.weight(1f),
         )
         if (item.auto) Text("auto", style = MaterialTheme.typography.labelMedium, color = Muted)
