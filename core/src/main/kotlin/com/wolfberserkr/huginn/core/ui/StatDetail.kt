@@ -2,6 +2,7 @@ package com.wolfberserkr.huginn.core.ui
 
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.XpRow
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -32,6 +33,9 @@ data class StatDetail(
 const val DETAIL_WINDOW_DAYS = 30
 
 private const val MAX_TIPS = 3
+
+/** The server's level cap (`HUGINN.levels.max`). */
+private const val MAX_LEVEL = 100
 private const val DECAY = "decay"
 
 private class Source(val id: String, val label: String)
@@ -121,6 +125,20 @@ private class Window(snapshot: Snapshot, stat: String) {
     val days: Int = history.size
     val weeks: Int = maxOf(1, (days / 7.0).roundToInt())
 
+    private fun week(date: LocalDate) = date.with(DayOfWeek.MONDAY)
+    private val currentWeek = today?.let(::week)
+    private fun weighedIn(wk: LocalDate) = rows.any { it.source == "weigh_in" && it.amount > 0 && week(LocalDate.parse(it.localDate)) == wk }
+
+    /**
+     * ISO weeks the weigh-in tip judges, the way the server grants weigh-ins (one per ISO week): weeks with history
+     * that lie wholly inside the window, plus the current week once it has a weigh-in (it is not over yet).
+     */
+    val weighWeeks: List<LocalDate> = history
+        .mapNotNull { runCatching { week(LocalDate.parse(it.localDate)) }.getOrNull() }
+        .distinct()
+        .filter { wk -> from != null && wk.toString() >= from && (wk != currentWeek || weighedIn(wk)) }
+    val weighIns: Int = weighWeeks.count(::weighedIn)
+
     /** Times a source paid out (positive XP). */
     fun count(source: String) = rows.count { it.source == source && it.amount > 0 }
     fun sum(source: String) = rows.filter { it.source == source }.sumOf { it.amount }
@@ -138,9 +156,12 @@ fun statDetail(key: String, snapshot: Snapshot, k: Int = 25): StatDetail? {
     val end = k.toDouble() * l * (l + 3)
     val progress = ((row.xp - start) / (end - start)).coerceIn(0.0, 1.0).toFloat()
     val eta = row.nextLevelEta?.let { runCatching { " · next level ~" + LocalDate.parse(it).format(ETA_FORMAT) }.getOrNull() }.orEmpty()
-    val toNext = "${maxOf(0, (end - row.xp).roundToInt())} XP to LVL ${l + 1}$eta"
+    val atMax = l >= MAX_LEVEL
+    val toNext = if (atMax) "Max level" else "${maxOf(0, (end - row.xp).roundToInt())} XP to LVL ${l + 1}$eta"
 
-    val idle = row.lastXpDate?.let { last -> w.today?.let { ChronoUnit.DAYS.between(LocalDate.parse(last), it) } }
+    val idle = row.lastXpDate?.let { last ->
+        w.today?.let { today -> runCatching { ChronoUnit.DAYS.between(LocalDate.parse(last), today) }.getOrNull() }
+    }
     val fading = if (!row.fading) null else if (idle != null) {
         "Fading: no XP for $idle days. It loses 1% a day until you earn some."
     } else {
@@ -169,7 +190,7 @@ fun statDetail(key: String, snapshot: Snapshot, k: Int = 25): StatDetail? {
         key = key,
         name = name,
         level = row.level,
-        progress = progress,
+        progress = if (atMax) 1f else progress,
         toNext = toNext,
         fading = fading,
         tracks = guide.tracks,
@@ -194,7 +215,7 @@ private fun personalTips(key: String, w: Window, snapshot: Snapshot): List<Strin
         "end" -> {
             add(
                 "${w.count("ride")} rides and ${w.sum("z2").roundToInt()} zone-2 minutes. " +
-                    "Each Z2 minute (HR 115–135) is +1: a 60-minute easy ride is worth about +75.",
+                    "Each zone-2 minute is +1 on top of +15 per ride: an hour easy in zone 2 is worth up to +75.",
             )
             if (w.count("bench") == 0) add("Re-test a benchmark ride: beating your last result is +40.")
         }
@@ -217,8 +238,8 @@ private fun personalTips(key: String, w: Window, snapshot: Snapshot): List<Strin
             else add("No training-cycle sessions done lately (+20 each). Follow the plan's day as written to start the count.")
         }
         "phy" -> {
-            val weighIns = w.count("weigh_in")
-            if (weighIns < w.weeks) add("Weighed in $weighIns of the last ${w.weeks} weeks. One weigh-in a week is +25.")
+            val weeks = w.weighWeeks.size
+            if (weeks > 0 && w.weighIns < weeks) add("Weighed in ${w.weighIns} of the last $weeks weeks. One weigh-in a week is +25.")
             if (w.count("waist") == 0) add("No waist measurement lately: one a week is +10.")
         }
         "ord" -> {
@@ -232,16 +253,26 @@ private fun personalTips(key: String, w: Window, snapshot: Snapshot): List<Strin
 private const val MIN_PRESENT = 5
 private const val MISS_RATE = 0.5
 
-/** "Most missed: Water 3.5 L (22 of 25 days), …" over the window's checklists, tasks and weigh-ins left out. */
+/**
+ * "Most missed: Water 3.5 L (22 of 25 days), …" over the window's checklists, counting every item the server's 80%
+ * line counts. Tasks are pooled as "Open tasks": a day with any open task is a miss. Training and steps items, whose
+ * labels change daily, are pooled by kind.
+ */
 private fun mostMissed(w: Window): String? {
     data class Tally(var label: String, var present: Int = 0, var missed: Int = 0)
     val tallies = LinkedHashMap<String, Tally>()
     // History is newest first, so the first label seen for an item is its current one.
     w.history.forEach { day ->
-        day.checklist.filter { it.group != "tasks" && it.group != "weigh" }.forEach { item ->
+        val tasks = day.checklist.filter { it.group == "tasks" }
+        if (tasks.isNotEmpty()) {
+            val t = tallies.getOrPut("tasks") { Tally("Open tasks") }
+            t.present++
+            if (tasks.any { !it.done }) t.missed++
+        }
+        day.checklist.filter { it.group != "tasks" }.forEach { item ->
             val kind = item.id.substringBefore(':')
-            val key = if (kind == "train" || kind == "steps") kind else item.id
-            val label = when (kind) { "train" -> "Training"; "steps" -> "Steps"; else -> item.label }
+            val key = if (kind == "train" || kind == "steps" || kind == "weigh") kind else item.id
+            val label = when (kind) { "train" -> "Training"; "steps" -> "Steps"; "weigh" -> "Weigh in"; else -> item.label }
             val t = tallies.getOrPut(key) { Tally(label) }
             t.present++
             if (!item.done) t.missed++

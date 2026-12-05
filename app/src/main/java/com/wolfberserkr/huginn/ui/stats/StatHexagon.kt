@@ -28,6 +28,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The six stats as one shape: axis 0 points up, then clockwise every 60°. Faint rings mark whole levels;
@@ -43,10 +44,16 @@ fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier, onAxis: (Int) -> Un
     val tap by rememberUpdatedState(onAxis)
     Box(
         modifier.fillMaxWidth().height(240.dp).pointerInput(n) {
-            // The nearest corner by angle from the centre: axis 0 points up, then clockwise every 60°.
+            // The nearest corner by angle from the centre: axis 0 points up, then clockwise every 60°. Only taps on the
+            // shape or its labels count: not the centre (no clear direction) and not the empty space beside it.
             detectTapGestures { p ->
                 if (n == 0) return@detectTapGestures
-                val a = atan2(p.y - size.height / 2f, p.x - size.width / 2f) + PI / 2
+                val dx = p.x - size.width / 2f
+                val dy = p.y - size.height / 2f
+                val outer = min(size.width, size.height) / 2f - 22.dp.toPx()
+                val dist = sqrt(dx * dx + dy * dy)
+                if (dist < 16.dp.toPx() || dist > outer + 34.dp.toPx()) return@detectTapGestures
+                val a = atan2(dy, dx) + PI / 2
                 val step = 2 * PI / n
                 tap((((a % (2 * PI) + 2 * PI) % (2 * PI)) / step).roundToInt() % n)
             }

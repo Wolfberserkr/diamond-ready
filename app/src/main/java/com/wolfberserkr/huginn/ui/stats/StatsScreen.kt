@@ -19,8 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -63,8 +65,12 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
     val cards = remember(stats) { stats?.let(::statCards).orEmpty() }
     val total = remember(stats) { stats?.let { overall(it) } }
     val hex = remember(cards) { hexagon(cards) }
-    var open by remember { mutableStateOf<String?>(null) }
+    // Saveable, so the open sheet survives rotation.
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val detail = remember(open, snap) { open?.let { key -> snap?.let { statDetail(key, it) } } }
+    // A stat whose row disappeared (or a snapshot not loaded yet after recreation) closes the sheet for good,
+    // rather than leaving it to reopen by itself later.
+    LaunchedEffect(open, detail, snap) { if (open != null && detail == null && snap != null) open = null }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -92,8 +98,10 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
             itemsIndexed(cards, key = { _, c -> c.key }) { i, c ->
                 StatCardView(c, (first + i) * Motion.BAR_STAGGER_MS, Modifier.clickable(onClickLabel = "Details") { open = c.key })
             }
-            item(key = "hint") {
-                Text("Tap a stat for what feeds it and how to level it up.", style = MaterialTheme.typography.labelMedium, color = Muted)
+            if (cards.isNotEmpty()) {
+                item(key = "hint") {
+                    Text("Tap a stat for what feeds it and how to level it up.", style = MaterialTheme.typography.labelMedium, color = Muted)
+                }
             }
         }
     }

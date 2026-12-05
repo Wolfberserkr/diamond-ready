@@ -57,7 +57,7 @@ review and push to main"). Every decision below is my call unless marked.
   - pr count = 0: `No personal records lately. Add a rep or a little weight to one main lift each session; every PR is +20.`
   - otherwise: `P personal records (+20 each). Keep nudging reps or weight up.`
 - **END:**
-  - always: `N rides and M zone-2 minutes. Each Z2 minute (HR 115–135) is +1: a 60-minute easy ride is worth about +75.`
+  - always: `N rides and M zone-2 minutes. Each zone-2 minute is +1 on top of +15 per ride: an hour easy in zone 2 is worth up to +75.`
     M = the z2 XP sum.
   - bench = 0: `Re-test a benchmark ride: beating your last result is +40.`
 - **REC:**
@@ -119,3 +119,16 @@ review and push to main"). Every decision below is my call unless marked.
 - `:core` tests and CI.
 - A fresh final review.
 - Then merge to `main`, as the owner asked.
+
+## Follow-up (deferred minors fixed)
+- **Weigh-in tip:** judged by ISO week, the way the server grants weigh-ins. The weeks counted are those wholly
+  inside the window, plus the current week once it has a weigh-in. There is no tip before a whole week has ended.
+- **Most missed:** now counts every item the server's 80% line counts.
+  - Tasks are pooled as "Open tasks": a day with any open task is a miss.
+  - Weigh-in counts as "Weigh in".
+- **Endurance copy:** "up to +75", since zone-2 minutes depend on the ride's actual HR.
+- **Hexagon taps:** only on the shape or its labels. The centre and the empty space beside it do nothing.
+- **Sheet state:** the open sheet survives rotation. A stat whose row disappears closes the sheet for good.
+- **Hint:** "Tap a stat…" only shows when there are stats.
+- **Robustness:** a bad `last_xp_date` no longer crashes the sheet.
+- **Level cap:** level 100 reads "Max level".
