@@ -66,6 +66,26 @@ data class EventRow(
     @SerialName("created_at") val createdAt: String,
 )
 
-/** [today] is the newest `huginn_days` row (the server's wake-to-wake day); [history] is newest first. */
+/**
+ * [today] is the newest `huginn_days` row (the server's wake-to-wake day); [history] is newest first.
+ * [weighIns] are the owner's weigh-ins in the fetched window (oldest first); [bodyFat] is read on the phone from
+ * Health Connect. Both default to empty so a cache written before they existed still decodes.
+ */
 @Serializable
-data class Snapshot(val today: DayRow?, val stats: List<StatRow>, val history: List<DayRow>, val fetchedAt: Long)
+data class Snapshot(
+    val today: DayRow?,
+    val stats: List<StatRow>,
+    val history: List<DayRow>,
+    val fetchedAt: Long,
+    val weighIns: List<WeighIn> = emptyList(),
+    val bodyFat: List<BodyFatPoint> = emptyList(),
+)
+
+/** Body-fat readings from the phone; null when unavailable (not installed, not granted, read failed). */
+fun interface BodyFatSource {
+    suspend fun read(): List<BodyFatPoint>?
+}
+
+/** One Health Connect body-fat reading: the Aruba local [date] and percent to 0.1. */
+@Serializable
+data class BodyFatPoint(val date: String, val pct: Double)

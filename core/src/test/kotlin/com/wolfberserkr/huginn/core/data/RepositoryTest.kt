@@ -26,9 +26,10 @@ class RepositoryTest {
     private fun snap(date: String = "2026-12-04") = Snapshot(day(date), emptyList(), listOf(day(date)), 0L)
 
     private class FakeApi(var next: () -> Snapshot) : HuginnApi {
+        var days: Int? = null
         override suspend fun signIn(email: String, password: String) {}
         override suspend fun sessionState() = SessionState.SIGNED_IN
-        override suspend fun fetchSnapshot(days: Int) = next()
+        override suspend fun fetchSnapshot(days: Int): Snapshot { this.days = days; return next() }
         override suspend fun eventsSince(after: String?) = emptyList<EventRow>()
         override suspend fun tick(itemId: String, done: Boolean): DayRow? = null
         override suspend fun uploadWeights(weighIns: List<WeighIn>) = 0
@@ -140,5 +141,57 @@ class RepositoryTest {
         val updated = day().copy(readiness = Readiness(10, "low"))
         repo.replaceToday(updated)
         assertEquals(updated, repo.snapshot.value!!.today)
+    }
+
+    // ---- body fat & fetch window ----
+    private val fat1 = listOf(BodyFatPoint("2026-12-03", 24.5))
+    private val fat2 = listOf(BodyFatPoint("2026-12-04", 24.1))
+
+    @Test fun fetchDefaultIsNinetyDays() = runTest {
+        val api = FakeApi { snap() }
+        Repository(api, MemStore()) { 0L }.refresh()
+        assertEquals(90, api.days)
+    }
+
+    @Test fun refreshStoresBodyFat() = runTest {
+        val store = MemStore()
+        val repo = Repository(FakeApi { snap() }, store, { fat1 }) { 0L }
+        repo.refresh()
+        assertEquals(fat1, repo.snapshot.value!!.bodyFat)
+        assertEquals(fat1, store.saved!!.bodyFat)
+    }
+
+    @Test fun failedBodyFatReadKeepsPrevious() = runTest {
+        var next: List<BodyFatPoint>? = fat1
+        val repo = Repository(FakeApi { snap() }, MemStore(), { next }) { 0L }
+        repo.refresh()
+        next = null
+        repo.refresh()
+        assertEquals(fat1, repo.snapshot.value!!.bodyFat)
+        next = fat2
+        repo.refresh()
+        assertEquals(fat2, repo.snapshot.value!!.bodyFat)
+    }
+
+    @Test fun failedBodyFatReadOnColdStartKeepsCached() = runTest {
+        val stored = snap().copy(bodyFat = fat1)
+        val repo = Repository(FakeApi { snap() }, MemStore(stored), { null }) { 0L }
+        repo.refresh()
+        assertEquals(fat1, repo.snapshot.value!!.bodyFat)
+    }
+
+    @Test fun throwingBodyFatReadKeepsPrevious() = runTest {
+        var fail = false
+        val repo = Repository(FakeApi { snap() }, MemStore(), { if (fail) throw SecurityException("revoked") else fat1 }) { 0L }
+        repo.refresh()
+        fail = true
+        assertTrue(repo.refresh().isSuccess)
+        assertEquals(fat1, repo.snapshot.value!!.bodyFat)
+    }
+
+    @Test fun noSourceGivesEmpty() = runTest {
+        val repo = Repository(FakeApi { snap() }, MemStore()) { 0L }
+        repo.refresh()
+        assertEquals(emptyList(), repo.snapshot.value!!.bodyFat)
     }
 }

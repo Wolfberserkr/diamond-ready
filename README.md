@@ -23,7 +23,8 @@ Gradle Plugin version lives in `gradle.properties` (`agpVersion`) for the same r
 Without the four secrets below, the release APK is signed with the CI runner's debug key. GitHub runners are
 fresh machines, so that key (and the APK's signature) is different on **every** build: every update would need
 an uninstall first, which wipes the sign-in, the Health Connect grant, the cache and the home-screen widget.
-So CI on `main` refuses to publish `android-latest` without the keystore, and a build with only some of the
+So CI never publishes `android-latest` without the keystore; it publishes a `preview` pre-release instead (a new
+signature each run, so each preview needs an uninstall first), and a build with only some of the
 four secrets set fails with "partial release signing secrets" (naming the missing ones).
 
 One-time setup by the owner (keep `huginn.jks` and its passwords somewhere safe, outside the repo; losing them

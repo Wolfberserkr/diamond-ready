@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 class Repository(
     private val api: HuginnApi,
     private val store: SnapshotStore,
+    private val bodyFat: BodyFatSource? = null,
     private val clock: () -> Long,
 ) {
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
@@ -25,10 +26,13 @@ class Repository(
 
     /**
      * Fetches a fresh snapshot, persists and emits it. On failure the cache is kept: [snapshot] still holds it
-     * and the failure is returned.
+     * and the failure is returned. Body fat comes from [bodyFat]; when that read is unavailable or fails, the previous
+     * readings are kept so the chart does not go blank (e.g. a background refresh without background permission).
      */
     suspend fun refresh(): Result<Snapshot> = try {
-        val fresh = api.fetchSnapshot().copy(fetchedAt = clock())
+        val fetched = api.fetchSnapshot()
+        val fat = readBodyFat() ?: previousBodyFat()
+        val fresh = fetched.copy(fetchedAt = clock(), bodyFat = fat)
         try {
             store.save(fresh)
         } catch (e: CancellationException) {
@@ -43,6 +47,27 @@ class Repository(
     } catch (e: Exception) {
         runCatching { loadCached() }
         Result.failure(e)
+    }
+
+    private suspend fun readBodyFat(): List<BodyFatPoint>? = try {
+        bodyFat?.read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        System.err.println("Huginn: body fat read failed: $e")
+        null
+    }
+
+    private suspend fun previousBodyFat(): List<BodyFatPoint> {
+        if (bodyFat == null) return emptyList()
+        val prev = _snapshot.value ?: try {
+            store.load()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return prev?.bodyFat ?: emptyList()
     }
 
     /**

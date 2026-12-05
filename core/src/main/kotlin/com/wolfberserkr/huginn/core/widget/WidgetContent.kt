@@ -2,11 +2,8 @@ package com.wolfberserkr.huginn.core.widget
 
 import com.wolfberserkr.huginn.core.Band
 import com.wolfberserkr.huginn.core.data.ChecklistItem
-import com.wolfberserkr.huginn.core.data.DayMetrics
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.ui.overall
-import com.wolfberserkr.huginn.core.ui.statCards
-import kotlin.math.roundToInt
 
 enum class WidgetSize { SMALL, MEDIUM, LARGE }
 
@@ -17,69 +14,52 @@ fun sizeFor(widthDp: Int, heightDp: Int): WidgetSize = when {
     else -> WidgetSize.SMALL
 }
 
-/** Everything a widget layout draws; fields a size does not show are null (or empty for [checklist]). */
+/**
+ * What a widget layout draws. The widget stays glanceable: SMALL is the score; MEDIUM adds tomorrow's forecast
+ * and the overall level; LARGE adds up to [MAX_ITEMS] unfinished checklist items. Details live in the app.
+ * Fields a size does not show are null (or empty for [checklist]).
+ */
 data class WidgetContent(
     val score: Int?,
     val band: Band?,
     val forecast: Int?,
     val level: Int?,
-    val metrics: String?,
-    val stats: String?,
-    val next: String?,
     val checklist: List<ChecklistItem>,
-    val asOf: String?,
+    /** LARGE only: the day has checklist items and every one is done. */
+    val allDone: Boolean,
     val signedOut: Boolean,
-    /** A snapshot exists: draw the layout (level, stats, checklist) even while today's readiness is still null. */
+    /** A snapshot exists: draw the layout even while today's readiness is still null. */
     val hasData: Boolean,
 ) {
     /** The score, or "--" before the day's sleep data has synced. */
     val scoreText: String get() = score?.toString() ?: "--"
 
+    val forecastText: String get() = forecast?.toString() ?: "--"
+
     /** The server's band in capitals, or "WAITING" (for sleep data) when the day has no readiness yet. */
     val bandLabel: String get() = band?.wire?.uppercase() ?: if (score == null) WAITING else ""
+
+    /** The score as a 0..1 fraction for the zone bar; 0 when there is no score. */
+    val scoreProgress: Float get() = ((score ?: 0) / 100f).coerceIn(0f, 1f)
 }
 
 private const val WAITING = "WAITING"
 
-private const val MAX_ITEMS = 6
+private const val MAX_ITEMS = 4
 
-fun widgetContent(size: WidgetSize, s: Snapshot?, signedOut: Boolean, asOf: String?): WidgetContent {
+fun widgetContent(size: WidgetSize, s: Snapshot?, signedOut: Boolean): WidgetContent {
     val today = s?.today
     val medium = size != WidgetSize.SMALL
+    val large = size == WidgetSize.LARGE
+    val items = today?.checklist.orEmpty()
     return WidgetContent(
         score = today?.readiness?.score,
         band = Band.parse(today?.readiness?.band),
         forecast = if (medium) today?.forecast?.score else null,
-        level = s?.let { overall(it.stats)?.level },
-        metrics = if (medium) metricsLine(today?.metrics) else null,
-        stats = if (medium) s?.let { statsLine(it) } else null,
-        next = if (medium) today?.checklist?.firstOrNull { it.group == "training" && !it.done }?.label else null,
-        checklist = if (size == WidgetSize.LARGE) {
-            (today?.checklist.orEmpty()).sortedBy { it.done }.take(MAX_ITEMS) // sortedBy is stable
-        } else {
-            emptyList()
-        },
-        asOf = asOf,
+        level = if (medium) s?.let { overall(it.stats)?.level } else null,
+        checklist = if (large) items.filterNot { it.done }.take(MAX_ITEMS) else emptyList(),
+        allDone = large && items.isNotEmpty() && items.all { it.done },
         signedOut = signedOut,
         hasData = s != null,
     )
-}
-
-private fun statsLine(s: Snapshot): String? =
-    statCards(s.stats).takeIf { it.isNotEmpty() }?.joinToString(" ") { "${it.key.uppercase()} ${it.level}" }
-
-private fun metricsLine(m: DayMetrics?): String? {
-    if (m == null) return null
-    val parts = listOfNotNull(
-        m.hrv?.let { "HRV ${it.roundToInt()}" },
-        m.sleepH?.let { "Sleep ${sleepLabel(it)}" },
-        m.bodyBattery?.let { "BB ${it.roundToInt()}" },
-    )
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}
-
-/** Rounds to whole minutes first, so 6.999 h is "7h00" rather than "6h60". */
-private fun sleepLabel(hours: Double): String {
-    val total = (hours * 60).roundToInt()
-    return "${total / 60}h${(total % 60).toString().padStart(2, '0')}"
 }

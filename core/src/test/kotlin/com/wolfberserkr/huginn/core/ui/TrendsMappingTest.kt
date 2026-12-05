@@ -1,9 +1,11 @@
 package com.wolfberserkr.huginn.core.ui
 
+import com.wolfberserkr.huginn.core.data.BodyFatPoint
 import com.wolfberserkr.huginn.core.data.DayMetrics
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.Forecast
 import com.wolfberserkr.huginn.core.data.Readiness
+import com.wolfberserkr.huginn.core.data.WeighIn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -60,4 +62,25 @@ class TrendsMappingTest {
     }
 
     @Test fun emptyHistory() = assertEquals(emptyList(), trendPoints(emptyList()))
+
+    @Test fun bodyFieldsMapped() {
+        val pts = trendPoints(listOf(day("2026-12-01", metrics = DayMetrics(bodyBattery = 54.0))))
+        assertEquals(54.0, pts.single().bodyBattery)
+    }
+
+    @Test fun latestReadingPerDayWins() {
+        val pts = trendPoints(
+            listOf(day("2026-12-02"), day("2026-12-01")),
+            weighIns = listOf(WeighIn("2026-12-01", 97.4), WeighIn("2026-12-01", 97.1), WeighIn("2026-12-02", 96.9)),
+            bodyFat = listOf(BodyFatPoint("2026-12-02", 24.8), BodyFatPoint("2026-12-02", 24.3)),
+        )
+        assertEquals(listOf(97.1, 96.9), pts.map { it.weightKg })
+        assertEquals(listOf(null, 24.3), pts.map { it.bodyFatPct })
+    }
+
+    @Test fun weighInOnDayWithoutRowIgnored() {
+        val pts = trendPoints(listOf(day("2026-12-02")), weighIns = listOf(WeighIn("2026-12-01", 97.0)))
+        assertEquals(listOf("2026-12-02"), pts.map { it.date })
+        assertNull(pts.single().weightKg)
+    }
 }

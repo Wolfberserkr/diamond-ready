@@ -44,17 +44,24 @@ jobs:
           name: huginn-apk
           path: dist/huginn.apk
 
-      - name: Refresh android-latest release
-        if: github.ref == 'refs/heads/main'
+      # Without the keystore, publish a clearly labelled pre-release instead. Its key changes every run, so
+      # each new preview needs an uninstall first; android-latest is never debug-signed.
+      - name: Refresh preview release (temporary signing key)
+        if: env.HUGINN_KEYSTORE_BASE64 == '' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The runner's debug key changes every run, so a debug-signed android-latest could never be installed
-          # over the previous one. Refuse instead of publishing it.
-          if [ -z "$HUGINN_KEYSTORE_BASE64" ]; then
-            echo "::error::HUGINN_KEYSTORE_BASE64 is not set: android-latest would be debug-signed. See README 'Release signing'."
-            exit 1
-          fi
+          echo "::notice::No signing keystore set: publishing the 'preview' pre-release. See README 'Release signing'."
+          gh release view preview >/dev/null 2>&1 || \
+            gh release create preview --prerelease --title "Huginn (preview, temporary key)" \
+              --notes "Preview build signed with a temporary key. Once release signing is set up, uninstall this and install android-latest."
+          gh release upload preview dist/huginn.apk --clobber
+
+      - name: Refresh android-latest release
+        if: github.ref == 'refs/heads/main' && env.HUGINN_KEYSTORE_BASE64 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "Huginn (latest)" --notes "Latest build from main."
           gh release upload android-latest dist/huginn.apk --clobber

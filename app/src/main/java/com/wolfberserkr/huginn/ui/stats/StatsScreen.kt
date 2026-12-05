@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wolfberserkr.huginn.core.ui.StatCard
+import com.wolfberserkr.huginn.core.ui.hexagon
 import com.wolfberserkr.huginn.core.ui.overall
 import com.wolfberserkr.huginn.core.ui.statCards
 import com.wolfberserkr.huginn.ui.SnapshotViewModel
+import com.wolfberserkr.huginn.ui.motion.Motion
+import com.wolfberserkr.huginn.ui.motion.animatedValue
+import com.wolfberserkr.huginn.ui.motion.countText
+import com.wolfberserkr.huginn.ui.motion.rememberEntrance
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.Muted
@@ -53,6 +58,7 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
     val stats = snap?.stats
     val cards = remember(stats) { stats?.let(::statCards).orEmpty() }
     val total = remember(stats) { stats?.let { overall(it) } }
+    val hex = remember(cards) { hexagon(cards) }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -73,24 +79,29 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
                     )
                 }
             }
-            total?.let { item { OverallCard(it) } }
-            items(cards, key = { it.key }) { StatCardView(it) }
+            hex?.let { item(key = "hex") { StatHexagon(it) } }
+            total?.let { item(key = "overall") { OverallCard(it) } }
+            // Bars fill top to bottom, overall first.
+            val first = if (total != null) 1 else 0
+            itemsIndexed(cards, key = { _, c -> c.key }) { i, c -> StatCardView(c, (first + i) * Motion.BAR_STAGGER_MS) }
         }
     }
 }
 
 @Composable
 private fun OverallCard(card: StatCard) {
+    val fill = rememberFill(card.progress, 0)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(card.label, style = MaterialTheme.typography.titleMedium, color = Muted)
-        Text(card.level.toString(), style = MaterialTheme.typography.displayLarge)
-        XpBar(card.progress)
+        Text(countText(animatedValue(card.level.toFloat(), Motion.BAR_MS) * fill.entrance), style = MaterialTheme.typography.displayLarge)
+        XpBar(fill.progress)
         etaText(card.eta)?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
     }
 }
 
 @Composable
-private fun StatCardView(card: StatCard) {
+private fun StatCardView(card: StatCard, delayMs: Int) {
+    val fill = rememberFill(card.progress, delayMs)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(card.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -104,11 +115,20 @@ private fun StatCardView(card: StatCard) {
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
-            Text("LVL ${card.level}", style = MaterialTheme.typography.headlineMedium)
+            Text("LVL " + countText(animatedValue(card.level.toFloat(), Motion.BAR_MS) * fill.entrance), style = MaterialTheme.typography.headlineMedium)
         }
-        XpBar(card.progress)
+        XpBar(fill.progress)
         etaText(card.eta)?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
     }
+}
+
+/** A bar's shown fill: fills from empty on open (after [delayMs]) and glides to new values after a refresh. */
+private class Fill(val entrance: Float, val progress: Float)
+
+@Composable
+private fun rememberFill(progress: Float, delayMs: Int): Fill {
+    val entrance by rememberEntrance(Motion.BAR_MS, delayMs)
+    return Fill(entrance, animatedValue(progress.coerceIn(0f, 1f), Motion.BAR_MS) * entrance)
 }
 
 /** Amber fill over a dark track; [progress] is 0..1. */

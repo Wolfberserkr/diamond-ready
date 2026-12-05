@@ -1,5 +1,6 @@
 package com.wolfberserkr.huginn.data
 
+import android.util.Log
 import com.wolfberserkr.huginn.BuildConfig
 import com.wolfberserkr.huginn.core.data.AuthGate
 import com.wolfberserkr.huginn.core.data.DayRow
@@ -26,6 +27,7 @@ import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.setBody
@@ -40,6 +42,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -122,7 +125,35 @@ class SupabaseHuginnApi(
             client.from("huginn_stats").select().data,
         )
         // Today is the newest row (the server's wake-to-wake day), not the phone's date. fetchedAt is stamped by Repository.
-        Snapshot(today = dayRows.firstOrNull(), stats = statRows, history = dayRows, fetchedAt = 0L)
+        Snapshot(
+            today = dayRows.firstOrNull(),
+            stats = statRows,
+            history = dayRows,
+            fetchedAt = 0L,
+            weighIns = weighInsSince(dayRows.lastOrNull()?.localDate),
+        )
+    }
+
+    /**
+     * The owner's weigh-ins (`viking_docs`, coll `weights`, owner-only by RLS) dated [from] or later, oldest first.
+     * Filtered on the doc's own `date`, since a typed weigh-in's doc id need not be its date. A failed or malformed
+     * read gives no weigh-ins rather than failing the whole snapshot.
+     */
+    private suspend fun weighInsSince(from: String?): List<WeighIn> = try {
+        val rows = client.from("viking_docs").select(Columns.list("data")) {
+            filter { eq("coll", "weights") }
+        }.data
+        HuginnJson.parseToJsonElement(rows).jsonArray
+            .mapNotNull { row ->
+                runCatching { HuginnJson.decodeFromJsonElement(WeighIn.serializer(), row.jsonObject.getValue("data")) }.getOrNull()
+            }
+            .filter { from == null || it.date >= from }
+            .sortedBy { it.date }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "weigh-in read failed", e)
+        emptyList()
     }
 
     override suspend fun eventsSince(after: String?): List<EventRow> = authed {

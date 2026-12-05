@@ -15,8 +15,11 @@ interface HuginnApi {
      */
     suspend fun sessionState(): SessionState
 
-    /** Latest [days] `huginn_days` rows (newest first) plus `huginn_stats`. `fetchedAt` is set by the caller. */
-    suspend fun fetchSnapshot(days: Int = 30): Snapshot
+    /**
+     * Latest [days] `huginn_days` rows (newest first), `huginn_stats`, and the owner's weigh-ins from the oldest fetched
+     * day on. `fetchedAt` is set by the caller; `bodyFat` is left empty (it comes from the phone).
+     */
+    suspend fun fetchSnapshot(days: Int = 90): Snapshot
 
     /**
      * Events with `send_after > after` (all when null) and `send_after <= now`, ordered by `send_after` ascending.
