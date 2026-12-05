@@ -20,8 +20,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 repo = AppGraph.repository,
                 weightSync = AppGraph.weightSync,
                 marks = DataStoreMarkStore(applicationContext),
+                // On SIGNED_OUT, runRefresh raises the auth gate before this redraw, so the widget draws "Sign in".
                 updateWidgets = { HuginnWidget().updateAll(applicationContext) },
                 notify = { notifier.notify(it) },
+                authGate = AppGraph.authGate,
             ),
         )
         return Result.success()

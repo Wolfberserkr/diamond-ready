@@ -28,7 +28,7 @@ class SyncWeightsTest {
             return weighIns.size
         }
         override suspend fun signIn(email: String, password: String) = TODO()
-        override suspend fun isSignedIn() = TODO()
+        override suspend fun sessionState() = TODO()
         override suspend fun fetchSnapshot(days: Int) = TODO()
         override suspend fun eventsSince(after: String?) = TODO()
         override suspend fun tick(itemId: String, done: Boolean) = TODO()

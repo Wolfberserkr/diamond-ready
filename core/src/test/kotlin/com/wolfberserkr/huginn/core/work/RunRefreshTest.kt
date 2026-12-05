@@ -8,6 +8,8 @@ import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.data.Repository
+import com.wolfberserkr.huginn.core.data.AuthGate
+import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.SnapshotStore
 import com.wolfberserkr.huginn.core.data.WeighIn
@@ -26,13 +28,13 @@ class RunRefreshTest {
     private val fresh = Snapshot(day, emptyList(), listOf(day), 0L)
 
     private class FakeApi(
-        var signedIn: suspend () -> Boolean = { true },
+        var session: suspend () -> SessionState = { SessionState.SIGNED_IN },
         var snapshot: () -> Snapshot,
         var events: (String?) -> List<EventRow> = { emptyList() },
     ) : HuginnApi {
         var eventsCalls = 0
         override suspend fun signIn(email: String, password: String) {}
-        override suspend fun isSignedIn() = signedIn()
+        override suspend fun sessionState() = session()
         override suspend fun fetchSnapshot(days: Int) = snapshot()
         override suspend fun eventsSince(after: String?): List<EventRow> { eventsCalls++; return events(after) }
         override suspend fun tick(itemId: String, done: Boolean): DayRow? = null
@@ -54,19 +56,23 @@ class RunRefreshTest {
         var nowMs = java.time.Instant.parse("2026-12-04T08:00:00Z").toEpochMilli()
         var notifyFails: (EventRow) -> Boolean = { false }
         val widgets = mutableListOf<Boolean>()
+        val gate = AuthGate()
+        /** The gate's value at each widget redraw: the widget must already see the sign-out when it redraws. */
+        val gateAtRedraw = mutableListOf<Boolean>()
         val notified = mutableListOf<List<EventRow>>()
         val repo = Repository(api, store) { 5L }
         fun deps() = RefreshDeps(
             api, repo,
             object : WeightSync { override suspend fun sync() = this@Harness.sync() },
             marks,
-            { widgets += it },
+            { widgets += it; gateAtRedraw += gate.signedOut.value },
             { list ->
                 if (list.any(notifyFails)) throw IllegalStateException("notify failed")
                 notified += list
             },
             clock = { nowMs },
             signedInTimeoutMs = 10_000L,
+            authGate = gate,
         )
     }
 
@@ -82,10 +88,42 @@ class RunRefreshTest {
 
     @Test fun notSignedInIsSignedOutWithoutFetching() = runTest {
         var fetched = false
-        val h = harness(FakeApi(signedIn = { false }, snapshot = { fetched = true; fresh }))
+        val h = harness(FakeApi(session = { SessionState.SIGNED_OUT }, snapshot = { fetched = true; fresh }))
         assertEquals(RefreshOutcome.SIGNED_OUT, runRefresh(h.deps()))
         assertEquals(listOf(true), h.widgets)
         assertTrue(!fetched)
+    }
+
+    @Test fun signedOutRaisesAuthGateBeforeTheWidgetRedraw() = runTest {
+        val h = harness(FakeApi(session = { SessionState.SIGNED_OUT }, snapshot = { fresh }))
+        runRefresh(h.deps())
+        assertTrue(h.gate.signedOut.value)
+        assertEquals(listOf(true), h.gateAtRedraw)
+    }
+
+    @Test fun serverAuthFailureRaisesAuthGate() = runTest {
+        val h = harness(FakeApi(snapshot = { throw HuginnAuthException("Invalid session") }))
+        assertEquals(RefreshOutcome.SIGNED_OUT, runRefresh(h.deps()))
+        assertTrue(h.gate.signedOut.value)
+    }
+
+    @Test fun unknownSessionIsOfflineNotSignedOut() = runTest {
+        var fetched = false
+        val h = harness(FakeApi(session = { SessionState.UNKNOWN }, snapshot = { fetched = true; fresh }))
+        h.repo.loadCached()
+        assertEquals(RefreshOutcome.OFFLINE, runRefresh(h.deps()))
+        assertEquals(listOf(false), h.widgets)
+        assertTrue(!fetched)
+        assertTrue(!h.gate.signedOut.value)
+        assertSame(cached, h.repo.snapshot.value)
+    }
+
+    @Test fun sessionNotReadyFromApiIsOfflineNotSignedOut() = runTest {
+        // The API's session guard throws offline (not auth) while the stored session is still loading or refreshing.
+        val h = harness(FakeApi(snapshot = { throw HuginnOfflineException("session not ready") }))
+        assertEquals(RefreshOutcome.OFFLINE, runRefresh(h.deps()))
+        assertEquals(listOf(false), h.widgets)
+        assertTrue(!h.gate.signedOut.value)
     }
 
     @Test fun networkErrorIsOfflineKeepsCacheStillUpdatesWidget() = runTest {
@@ -157,10 +195,18 @@ class RunRefreshTest {
         assertEquals("2026-12-04T12:00:00Z", h.marks.mark)
     }
 
-    @Test fun hungSignedInCheckIsOfflineKeepsCache() = runTest {
-        val h = harness(FakeApi(signedIn = { kotlinx.coroutines.delay(60_000); true }, snapshot = { fresh }))
+    @Test fun slowSessionLoadIsOfflineNotSignedOut() = runTest {
+        // Cold or backgrounded process: until the session has loaded, calls would go out with the anon key and 401.
+        var initialised = false
+        val h = harness(
+            FakeApi(
+                session = { kotlinx.coroutines.delay(60_000); initialised = true; SessionState.SIGNED_IN },
+                snapshot = { if (!initialised) throw HuginnAuthException("anon key") else fresh },
+            ),
+        )
         assertEquals(RefreshOutcome.OFFLINE, runRefresh(h.deps()))
         assertEquals(listOf(false), h.widgets)
+        assertTrue(!h.gate.signedOut.value)
         assertSame(cached, h.store.saved)
     }
 

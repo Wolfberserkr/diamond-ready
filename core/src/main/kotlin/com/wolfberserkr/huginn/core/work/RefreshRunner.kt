@@ -1,9 +1,11 @@
 package com.wolfberserkr.huginn.core.work
 
+import com.wolfberserkr.huginn.core.data.AuthGate
 import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.Repository
+import com.wolfberserkr.huginn.core.data.SessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -31,6 +33,8 @@ class RefreshDeps(
     /** Epoch millis; the baseline mark of a first run is at least "now". */
     val clock: () -> Long = System::currentTimeMillis,
     val signedInTimeoutMs: Long = 10_000L,
+    /** Raised on a SIGNED_OUT outcome before the widget redraw, so the widget (and the app) show "Sign in". */
+    val authGate: AuthGate? = null,
 )
 
 private fun Throwable.isAuth() = this is HuginnAuthException
@@ -40,15 +44,20 @@ private fun Throwable.isAuth() = this is HuginnAuthException
  * Widgets are redrawn on every outcome; nothing is notified unless the refresh succeeded.
  */
 suspend fun runRefresh(deps: RefreshDeps): RefreshOutcome {
-    val signedIn = try {
-        withTimeoutOrNull(deps.signedInTimeoutMs) { deps.api.isSignedIn() }
-            ?: return finish(deps, false, RefreshOutcome.OFFLINE) // hung session check: keep the cache
+    // A session that is still loading or refreshing (UNKNOWN, or slower than the timeout) is not a sign-out:
+    // keep the cache and retry next period. Only a definite SIGNED_OUT asks the owner to sign in.
+    val session = try {
+        withTimeoutOrNull(deps.signedInTimeoutMs) { deps.api.sessionState() } ?: SessionState.UNKNOWN
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        if (e.isAuth()) false else return finish(deps, false, RefreshOutcome.OFFLINE)
+        if (e.isAuth()) SessionState.SIGNED_OUT else SessionState.UNKNOWN
     }
-    if (!signedIn) return finish(deps, true, RefreshOutcome.SIGNED_OUT)
+    when (session) {
+        SessionState.SIGNED_OUT -> return finish(deps, true, RefreshOutcome.SIGNED_OUT)
+        SessionState.UNKNOWN -> return finish(deps, false, RefreshOutcome.OFFLINE)
+        SessionState.SIGNED_IN -> Unit
+    }
 
     try {
         deps.weightSync.sync()
@@ -87,6 +96,7 @@ suspend fun runRefresh(deps: RefreshDeps): RefreshOutcome {
 }
 
 private suspend fun finish(deps: RefreshDeps, signedOut: Boolean, outcome: RefreshOutcome): RefreshOutcome {
+    if (signedOut) deps.authGate?.markSignedOut()
     safeWidgets(deps, signedOut)
     return outcome
 }

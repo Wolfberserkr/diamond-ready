@@ -35,6 +35,7 @@ import androidx.glance.unit.ColorProvider
 import com.wolfberserkr.huginn.AppGraph
 import com.wolfberserkr.huginn.MainActivity
 import com.wolfberserkr.huginn.core.data.ChecklistItem
+import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.widget.WidgetContent
 import com.wolfberserkr.huginn.core.widget.WidgetSize
@@ -46,8 +47,7 @@ import com.wolfberserkr.huginn.ui.theme.Muted
 import com.wolfberserkr.huginn.ui.theme.OnDark
 import com.wolfberserkr.huginn.ui.theme.color
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Glance cannot load bundled font files, so numerals use the system condensed face.
 private val Condensed = FontFamily("sans-serif-condensed")
@@ -68,10 +68,12 @@ class HuginnWidget : GlanceAppWidget() {
         } catch (e: Exception) {
             null
         }
+        // "Sign in" only for a definite sign-out (no session, revoked, rejected by the server, or a SIGNED_OUT
+        // background refresh, all of which raise AppGraph.authGate). Offline, refresh failure or a session still
+        // loading (timeout, UNKNOWN) keep the cached snapshot, the same rule as the app's launch.
         val signedOut = try {
-            !withTimeout(3_000) { AppGraph.api.isSignedIn() }
-        } catch (e: TimeoutCancellationException) {
-            false // slow network: fall back to the cache (checked before CancellationException)
+            AppGraph.authGate.signedOut.value ||
+                (withTimeoutOrNull(3_000) { AppGraph.api.sessionState() } ?: SessionState.UNKNOWN) == SessionState.SIGNED_OUT
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

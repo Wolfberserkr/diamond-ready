@@ -27,7 +27,7 @@ class RepositoryTest {
 
     private class FakeApi(var next: () -> Snapshot) : HuginnApi {
         override suspend fun signIn(email: String, password: String) {}
-        override suspend fun isSignedIn() = true
+        override suspend fun sessionState() = SessionState.SIGNED_IN
         override suspend fun fetchSnapshot(days: Int) = next()
         override suspend fun eventsSince(after: String?) = emptyList<EventRow>()
         override suspend fun tick(itemId: String, done: Boolean): DayRow? = null

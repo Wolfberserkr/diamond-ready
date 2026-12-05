@@ -6,6 +6,7 @@ import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
 import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.data.Repository
+import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.SnapshotStore
 import com.wolfberserkr.huginn.core.data.WeighIn
@@ -36,7 +37,7 @@ class TodayControllerTest {
         var fetchCalls = 0
         var fetchFails = false
         override suspend fun signIn(email: String, password: String) {}
-        override suspend fun isSignedIn() = true
+        override suspend fun sessionState() = SessionState.SIGNED_IN
         override suspend fun fetchSnapshot(days: Int): Snapshot {
             fetchCalls++
             if (fetchFails) throw IllegalStateException("offline")

@@ -7,7 +7,13 @@ data class WeighIn(val date: String, val kg: Double)
 
 interface HuginnApi {
     suspend fun signIn(email: String, password: String)
-    suspend fun isSignedIn(): Boolean
+
+    /**
+     * Waits for the persisted session to load and reports it. A stored session whose refresh failed for lack of
+     * network is [SessionState.SIGNED_IN] (offline), not signed out. Callers bound the wait with a timeout and treat
+     * a timeout as [SessionState.UNKNOWN].
+     */
+    suspend fun sessionState(): SessionState
 
     /** Latest [days] `huginn_days` rows (newest first) plus `huginn_stats`. `fetchedAt` is set by the caller. */
     suspend fun fetchSnapshot(days: Int = 30): Snapshot
