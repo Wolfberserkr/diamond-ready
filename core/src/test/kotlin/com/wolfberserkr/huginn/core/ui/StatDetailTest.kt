@@ -62,7 +62,7 @@ class StatDetailTest {
         val tips = statDetail("end", snap(listOf(stat("end")), xp("end", "ride", 7, 15.0) + xp("end", "z2", 6, 10.6)))!!.tips
         assertEquals(
             listOf(
-                "7 rides and 64 zone-2 minutes. Each Z2 minute (HR 115–135) is +1: a 60-minute easy ride is worth about +75.",
+                "7 rides and 64 zone-2 minutes. Each zone-2 minute is +1 on top of +15 per ride: an hour easy in zone 2 is worth up to +75.",
                 "Re-test a benchmark ride: beating your last result is +40.",
             ),
             tips,
@@ -79,14 +79,24 @@ class StatDetailTest {
         val s = snap(listOf(stat("dis", 140.0, 2)), xp("dis", "cycle", 7, 20.0), days(25, ::items))
         val tips = statDetail("dis", s)!!.tips
         assertEquals("The checklist reached 80% on 0 of 25 days (+10 each).", tips[0])
-        assertEquals("Most missed: Water 3.5 L (22 of 25 days), Supplements (13 of 25 days).", tips[1])
+        // Tasks count against the server's 80% too: a day with any open task counts as a miss for "Open tasks".
+        assertEquals("Most missed: Open tasks (25 of 25 days), Water 3.5 L (22 of 25 days).", tips[1])
         assertEquals("7 training-cycle sessions done (+20 each). Follow the plan's day as written to keep them coming.", tips[2])
     }
 
     @Test fun phyWeighInTip() {
-        val tips = statDetail("phy", snap(listOf(stat("phy")), xp("phy", "weigh_in", 2, 25.0)))!!.tips
+        // 30 rows end Sat 5 Dec: whole ISO weeks inside the window are 9–15, 16–22 and 23–29 Nov; the current week
+        // (30 Nov–6 Dec) counts because it already has a weigh-in. The partial week of 2–8 Nov is left out.
+        val rows = listOf(XpRow(d(1), "phy", 25.0, "weigh_in", "w49"), XpRow(d(8), "phy", 25.0, "weigh_in", "w48"), XpRow(d(28), "phy", 25.0, "weigh_in", "w45"))
+        val tips = statDetail("phy", snap(listOf(stat("phy")), rows))!!.tips
         assertEquals("Weighed in 2 of the last 4 weeks. One weigh-in a week is +25.", tips[0])
         assertEquals("No waist measurement lately: one a week is +10.", tips[1])
+    }
+
+    @Test fun currentWeekWithoutWeighInIsNotCountedYet() {
+        val rows = listOf(XpRow(d(8), "phy", 25.0, "weigh_in", "w48"), XpRow(d(15), "phy", 25.0, "weigh_in", "w47"), XpRow(d(22), "phy", 25.0, "weigh_in", "w46"))
+        val tips = statDetail("phy", snap(listOf(stat("phy")), rows))!!.tips
+        assertFalse(tips.any { it.startsWith("Weighed in") }) // 3 of 3 whole weeks; this week is still open
     }
 
     @Test fun ordOpenTasks() {
@@ -124,8 +134,9 @@ class StatDetailTest {
     }
 
     @Test fun shortHistory() {
+        // Three days, all in the current week: no whole week has ended, so no weigh-in tip yet.
         val det = statDetail("phy", snap(listOf(stat("phy")), emptyList(), days(3)))!!
-        assertEquals("Weighed in 0 of the last 1 weeks. One weigh-in a week is +25.", det.tips[0])
+        assertEquals(listOf("No waist measurement lately: one a week is +10."), det.tips)
         val none = statDetail("rec", snap(listOf(stat("rec", 300.0, 3)), emptyList(), emptyList()))!!
         assertTrue(none.tips.isEmpty())
     }
@@ -165,5 +176,23 @@ class StatDetailTest {
             "Overdue tasks count against the 80% every day: finish or reschedule them.",
             statDetail("dis", snap(listOf(stat("dis"))))!!.standing[0],
         )
+    }
+
+    @Test fun badLastXpDateDoesNotCrash() {
+        val det = statDetail("end", snap(listOf(stat("end", fading = true, last = "not-a-date"))))!!
+        assertEquals("Fading: it loses 1% a day until you earn some.", det.fading)
+    }
+
+    @Test fun maxLevel() {
+        val det = statDetail("str", snap(listOf(stat("str", 25.0 * 99 * 102 + 10, 100))))!!
+        assertEquals("Max level", det.toNext)
+        assertEquals(1f, det.progress)
+    }
+
+    @Test fun weeklyWeighInIsNotMostMissed() {
+        // Weighing in every Saturday leaves the weekly item unticked Mon–Fri; that is not a missed habit.
+        fun items(i: Int) = listOf(ChecklistItem("weigh:w", "weigh", "Weigh in", done = i % 7 == 0, auto = true, tappable = true))
+        val tips = statDetail("dis", snap(listOf(stat("dis", 140.0, 2)), xp("dis", "cycle", 7, 20.0), days(25, ::items)))!!.tips
+        assertFalse(tips.any { it.startsWith("Most missed") })
     }
 }
