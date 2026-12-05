@@ -118,6 +118,19 @@ class RepositoryTest {
         assertEquals(s, store.saved)
     }
 
+    @Test fun replaceTodayWithNewDayPrependsItToHistory() = runTest {
+        val store = MemStore()
+        val yesterday = day("2026-12-04")
+        val repo = Repository(FakeApi { Snapshot(yesterday, emptyList(), listOf(yesterday), 0L) }, store) { 5L }
+        repo.refresh()
+        val newDay = day("2026-12-05")
+        repo.replaceToday(newDay) // tick across the wake-to-wake rollover returns the new day's row
+        val s = repo.snapshot.value!!
+        assertEquals(newDay, s.today)
+        assertEquals(listOf(newDay, yesterday), s.history) // newest first, like fetchSnapshot
+        assertEquals(s, store.saved)
+    }
+
     @Test fun replaceTodaySaveFailureStillEmits() = runTest {
         val repo = Repository(FakeApi { snap() }, object : SnapshotStore {
             override suspend fun load(): Snapshot? = null

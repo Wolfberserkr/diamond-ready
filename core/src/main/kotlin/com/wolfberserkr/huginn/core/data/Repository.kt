@@ -47,11 +47,17 @@ class Repository(
 
     /**
      * Replaces [Snapshot.today] (and the [Snapshot.history] entry with the same `localDate`) with [day], emits and
-     * persists it. As with [refresh], a failed save must not lose the emit. No-op when nothing is loaded yet.
+     * persists it. A day not in history yet (a tick across the rollover) is prepended, keeping history newest first.
+     * As with [refresh], a failed save must not lose the emit. No-op when nothing is loaded yet.
      */
     suspend fun replaceToday(day: DayRow) {
         val cur = _snapshot.value ?: return
-        val next = cur.copy(today = day, history = cur.history.map { if (it.localDate == day.localDate) day else it })
+        val history = if (cur.history.any { it.localDate == day.localDate }) {
+            cur.history.map { if (it.localDate == day.localDate) day else it }
+        } else {
+            listOf(day) + cur.history
+        }
+        val next = cur.copy(today = day, history = history)
         _snapshot.value = next
         try {
             store.save(next)
