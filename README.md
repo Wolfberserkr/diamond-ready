@@ -20,19 +20,31 @@ Gradle Plugin version lives in `gradle.properties` (`agpVersion`) for the same r
 
 ## Release signing
 
-Without secrets the APK is debug-signed (installable, but an update over a differently signed build needs an
-uninstall first). For a stable signature, create a keystore and add four repository secrets
-(Settings > Secrets and variables > Actions):
+Without the four secrets below, the release APK is signed with the CI runner's debug key. GitHub runners are
+fresh machines, so that key (and the APK's signature) is different on **every** build: every update would need
+an uninstall first, which wipes the sign-in, the Health Connect grant, the cache and the home-screen widget.
+So CI on `main` refuses to publish `android-latest` without the keystore, and a build with only some of the
+four secrets set fails with "partial release signing secrets" (naming the missing ones).
 
-```
-keytool -genkeypair -v -keystore huginn.jks -alias huginn -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 huginn.jks   # value for HUGINN_KEYSTORE_BASE64
-```
+One-time setup by the owner (keep `huginn.jks` and its passwords somewhere safe, outside the repo; losing them
+means one more uninstall):
 
-- `HUGINN_KEYSTORE_BASE64` - base64 of the keystore
-- `HUGINN_KEYSTORE_PASSWORD` - keystore password
-- `HUGINN_KEY_ALIAS` - key alias (`huginn` above)
-- `HUGINN_KEY_PASSWORD` - key password
+1. Generate the keystore (asks for a password and a name; any name works):
+   ```
+   keytool -genkeypair -v -keystore huginn.jks -alias huginn -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Base64-encode it on one line (the output is the value of `HUGINN_KEYSTORE_BASE64`):
+   ```
+   base64 -w0 huginn.jks
+   ```
+3. In the GitHub repo, Settings > Secrets and variables > Actions > New repository secret, add all four:
+   - `HUGINN_KEYSTORE_BASE64` - the output of step 2
+   - `HUGINN_KEYSTORE_PASSWORD` - the keystore password from step 1
+   - `HUGINN_KEY_ALIAS` - `huginn` (the `-alias` above)
+   - `HUGINN_KEY_PASSWORD` - the key password; keytool's default PKCS12 keystore uses the keystore password
+     for the key too, so it is the same password unless keytool asked for a separate one
+4. Re-run the Android workflow on `main` (or push). Uninstall any debug-signed Huginn once, then install the
+   new `android-latest`; from then on updates install over the previous version.
 
 ## Fonts
 

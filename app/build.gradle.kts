@@ -10,8 +10,18 @@ val keystoreBase64 = providers.environmentVariable("HUGINN_KEYSTORE_BASE64").orN
 val signingStorePassword = providers.environmentVariable("HUGINN_KEYSTORE_PASSWORD").orNull
 val signingKeyAlias = providers.environmentVariable("HUGINN_KEY_ALIAS").orNull
 val signingKeyPassword = providers.environmentVariable("HUGINN_KEY_PASSWORD").orNull
-val hasReleaseSigning = !keystoreBase64.isNullOrBlank() && !signingStorePassword.isNullOrBlank() &&
-    !signingKeyAlias.isNullOrBlank() && !signingKeyPassword.isNullOrBlank()
+val signingSecrets = mapOf(
+    "HUGINN_KEYSTORE_BASE64" to keystoreBase64,
+    "HUGINN_KEYSTORE_PASSWORD" to signingStorePassword,
+    "HUGINN_KEY_ALIAS" to signingKeyAlias,
+    "HUGINN_KEY_PASSWORD" to signingKeyPassword,
+)
+val missingSigningSecrets = signingSecrets.filterValues { it.isNullOrBlank() }.keys
+val hasReleaseSigning = missingSigningSecrets.isEmpty()
+// Some but not all set is a typo or a missing secret: fail rather than silently debug-sign. Names only, never values.
+if (missingSigningSecrets.isNotEmpty() && missingSigningSecrets.size < signingSecrets.size) {
+    error("partial release signing secrets: missing ${missingSigningSecrets.joinToString()} (set all four or none)")
+}
 
 android {
     namespace = "com.wolfberserkr.huginn"
@@ -49,7 +59,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Debug-signed when the keystore secrets are absent, so CI always yields an installable APK.
+            // Debug-signed when all four secrets are absent (local builds, branches). That key differs per CI runner,
+            // so CI on main refuses to publish such an APK; see README "Release signing".
             signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
         }
     }

@@ -29,7 +29,8 @@ jobs:
         run: ./gradlew :core:test
 
       # :app is included because the runner has ANDROID_HOME set.
-      # Release is signed when the keystore secrets are set, debug-signed otherwise.
+      # Release is signed when all four keystore secrets are set, debug-signed when none are; a partial set fails
+      # the build. A debug-signed release is never published (see the last step).
       - name: Build debug and release APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease
 
@@ -48,6 +49,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The runner's debug key changes every run, so a debug-signed android-latest could never be installed
+          # over the previous one. Refuse instead of publishing it.
+          if [ -z "$HUGINN_KEYSTORE_BASE64" ]; then
+            echo "::error::HUGINN_KEYSTORE_BASE64 is not set: android-latest would be debug-signed. See README 'Release signing'."
+            exit 1
+          fi
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "Huginn (latest)" --notes "Latest build from main."
           gh release upload android-latest dist/huginn.apk --clobber
