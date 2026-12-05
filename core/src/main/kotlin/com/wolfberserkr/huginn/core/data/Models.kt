@@ -69,3 +69,7 @@ data class EventRow(
 /** [today] is the newest `huginn_days` row (the server's wake-to-wake day); [history] is newest first. */
 @Serializable
 data class Snapshot(val today: DayRow?, val stats: List<StatRow>, val history: List<DayRow>, val fetchedAt: Long)
+
+/** One Health Connect body-fat reading: the Aruba local [date] and percent to 0.1. */
+@Serializable
+data class BodyFatPoint(val date: String, val pct: Double)
