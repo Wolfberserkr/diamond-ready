@@ -34,9 +34,14 @@ class TodayControllerTest {
         var tickGate: CompletableDeferred<DayRow?> = CompletableDeferred()
         var computeCalls = 0
         var fetchCalls = 0
+        var fetchFails = false
         override suspend fun signIn(email: String, password: String) {}
         override suspend fun isSignedIn() = true
-        override suspend fun fetchSnapshot(days: Int): Snapshot { fetchCalls++; return snap }
+        override suspend fun fetchSnapshot(days: Int): Snapshot {
+            fetchCalls++
+            if (fetchFails) throw IllegalStateException("offline")
+            return snap
+        }
         override suspend fun eventsSince(after: String?) = emptyList<EventRow>()
         override suspend fun tick(itemId: String, done: Boolean): DayRow? { tickCalls++; return tickGate.await() }
         override suspend fun uploadWeights(weighIns: List<WeighIn>) = 0
@@ -126,6 +131,25 @@ class TodayControllerTest {
         assertEquals(fetchedBefore + 1, f.api.fetchCalls)
         assertTrue(f.c.state.value.pending.isEmpty())
         assertTrue(f.c.state.value.day!!.checklist[0].done)
+    }
+
+    @Test fun staleOverrideIsDroppedWhenTheDayChanges() = runTest {
+        val f = fixture(day(item("fuel:water")))
+        f.api.fetchFails = true
+        f.c.onTick("fuel:water")
+        runCurrent()
+        f.api.tickGate.complete(null) // null tick + failed refresh: the optimistic flip stays
+        runCurrent()
+        assertTrue(f.c.state.value.day!!.checklist[0].done)
+
+        f.api.fetchFails = false
+        val nextDay = day(item("fuel:water")).copy(localDate = "2026-12-05")
+        f.api.snap = Snapshot(nextDay, emptyList(), listOf(nextDay), 0L)
+        f.repo.refresh()
+        runCurrent()
+        val s = f.c.state.value
+        assertEquals("2026-12-05", s.day!!.localDate)
+        assertFalse(s.day!!.checklist[0].done) // yesterday's override must not tick today's item
     }
 
     @Test fun weighItemInvokesCallbackNotApi() = runTest {
