@@ -5,6 +5,10 @@ import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.sleep.isEmoji
 import com.wolfberserkr.huginn.core.ui.StatCard
 import com.wolfberserkr.huginn.core.ui.TrendRange
+import com.wolfberserkr.huginn.core.data.Snapshot
+import com.wolfberserkr.huginn.core.data.StatRow
+import com.wolfberserkr.huginn.core.widget.statsWidgetContent
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,6 +46,13 @@ class SpokenTest {
             seriesSpoken("Sleep in hours", TrendRange.D90, listOf(7.5), "%.1f", ""))
     }
 
+    @Test fun seriesUsesTheScreensLocale() {
+        assertEquals("Sleep in hours, last 30 days: latest 7,5, lowest 6,2, highest 7,5",
+            seriesSpoken("Sleep in hours", TrendRange.D30, listOf(6.2, 7.5), "%.1f", "", Locale.forLanguageTag("nl")))
+        assertEquals("Sleep in hours, last 30 days: latest 7.5, lowest 6.2, highest 7.5",
+            seriesSpoken("Sleep in hours", TrendRange.D30, listOf(6.2, 7.5), "%.1f", "", Locale.US))
+    }
+
     @Test fun readinessChart() {
         assertEquals("Readiness, last 30 days: average 68, latest 72, lowest 51, highest 85",
             readinessChartSpoken(TrendRange.D30, listOf(51, null, 85, 64, 72)))
@@ -67,6 +78,8 @@ class SpokenTest {
         listOf(
             dialSpoken(Readiness(72, "ready", calibrating = true)), statSpoken(str), hexagonSpoken(listOf(str, end)),
             seriesSpoken("HRV", TrendRange.D30, listOf(1.0), "%.0f", ""), readinessChartSpoken(TrendRange.D30, listOf(1)),
+            shiftSpoken("Next shift in 3h 20m", "Night \u00b7 21:00\u201305:00"),
+            statsWidgetContent(Snapshot(null, listOf(StatRow("str", 1.0, 2, fading = true), StatRow("all", 1.0, 2)), emptyList(), 0), false).description,
         ).forEach { t -> assertFalse(t.codePoints().anyMatch(::isEmoji), t) }
     }
 }
