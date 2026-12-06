@@ -37,11 +37,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.wolfberserkr.huginn.AppGraph
 import com.wolfberserkr.huginn.MainActivity
 import com.wolfberserkr.huginn.core.data.ChecklistItem
-import com.wolfberserkr.huginn.core.data.SessionState
-import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.widget.WidgetContent
 import com.wolfberserkr.huginn.core.widget.WidgetSize
 import com.wolfberserkr.huginn.core.widget.sizeFor
@@ -51,8 +48,6 @@ import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.Muted
 import com.wolfberserkr.huginn.ui.theme.OnDark
 import com.wolfberserkr.huginn.ui.theme.color
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeoutOrNull
 
 // Glance cannot load bundled font files. The system "sans-serif-condensed" family is unsafe: some launchers and
 // OEM font themes map it to a decorative face (circled capitals and digits), so numerals use the default sans.
@@ -66,25 +61,7 @@ class HuginnWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = AppGraph.repository
-        val snapshot: Snapshot? = repo.snapshot.value ?: try {
-            repo.loadCached()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        // "Sign in" only for a definite sign-out (no session, revoked, rejected by the server, or a SIGNED_OUT
-        // background refresh, all of which raise AppGraph.authGate). Offline, refresh failure or a session still
-        // loading (timeout, UNKNOWN) keep the cached snapshot, the same rule as the app's launch.
-        val signedOut = try {
-            AppGraph.authGate.signedOut.value ||
-                (withTimeoutOrNull(3_000) { AppGraph.api.sessionState() } ?: SessionState.UNKNOWN) == SessionState.SIGNED_OUT
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            false // unknown: fall back to the cache
-        }
+        val (snapshot, signedOut) = widgetState()
         provideContent {
             val size = LocalSize.current
             val widgetSize = sizeFor(size.width.value.toInt(), size.height.value.toInt())

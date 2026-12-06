@@ -1,6 +1,7 @@
 package com.wolfberserkr.huginn
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -19,16 +20,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.wolfberserkr.huginn.core.data.SessionState
+import com.wolfberserkr.huginn.core.ui.EXTRA_TAB
+import com.wolfberserkr.huginn.core.ui.tabForExtra
 import com.wolfberserkr.huginn.ui.AppNav
 import com.wolfberserkr.huginn.ui.login.LoginScreen
 import com.wolfberserkr.huginn.ui.theme.Black
 import com.wolfberserkr.huginn.ui.theme.HuginnTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
+    /** A tab a widget asked for (Stats from the stats widget); AppNav selects it once and clears it. */
+    private val tabRequest = MutableStateFlow<Int?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only on a fresh start: after a rotation the saved tab wins over the launch intent.
+        if (savedInstanceState == null) tabRequest.value = tabForExtra(intent?.getStringExtra(EXTRA_TAB))
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -38,9 +47,16 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             HuginnTheme {
-                Root()
+                val tab by tabRequest.collectAsState()
+                Root(tab) { tabRequest.value = null }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tabForExtra(intent.getStringExtra(EXTRA_TAB))?.let { tabRequest.value = it }
     }
 }
 
@@ -48,7 +64,7 @@ class MainActivity : ComponentActivity() {
 private const val SESSION_CHECK_MS = 5_000L
 
 @Composable
-private fun Root() {
+private fun Root(tabRequest: Int?, onTabShown: () -> Unit) {
     // null = still checking the persisted session (at most SESSION_CHECK_MS).
     var session by remember { mutableStateOf<SessionState?>(null) }
     // Raised when the session is revoked or rejected while the app runs (e.g. a global sign-out elsewhere).
@@ -67,6 +83,6 @@ private fun Root() {
         // Only a definite sign-out shows login. SIGNED_IN (possibly offline) and UNKNOWN (still loading or
         // refreshing, e.g. no network) show the cached Today screen.
         signedOut || session == SessionState.SIGNED_OUT -> LoginScreen(AppGraph.api) { session = SessionState.SIGNED_IN }
-        else -> AppNav()
+        else -> AppNav(tabRequest = tabRequest, onTabShown = onTabShown)
     }
 }

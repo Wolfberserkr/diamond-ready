@@ -12,6 +12,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,8 +30,15 @@ import androidx.compose.material3.MaterialTheme
 private val TABS = listOf("Today", "Stats", "Trends")
 
 @Composable
-fun AppNav(levelUps: LevelUpViewModel = viewModel()) {
+fun AppNav(tabRequest: Int? = null, onTabShown: () -> Unit = {}, levelUps: LevelUpViewModel = viewModel()) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    // A widget asked for a tab (the stats widget opens Stats): select it once, then clear the request.
+    LaunchedEffect(tabRequest) {
+        tabRequest?.let {
+            selected = it
+            onTabShown()
+        }
+    }
     Scaffold(
         containerColor = Black,
         bottomBar = {

@@ -9,14 +9,13 @@ import com.wolfberserkr.huginn.data.DataStoreSnapshotStore
 import com.wolfberserkr.huginn.data.SupabaseHuginnApi
 import com.wolfberserkr.huginn.health.HealthConnectWeightSync
 import com.wolfberserkr.huginn.sleep.SleepScheduler
-import com.wolfberserkr.huginn.widget.HuginnWidget
+import com.wolfberserkr.huginn.widget.updateWidgets
 import com.wolfberserkr.huginn.work.Schedule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.launch
 
 /** Hand-wired singletons (no DI framework). Initialised once from [HuginnApp.onCreate]. */
@@ -56,7 +55,7 @@ class HuginnApp : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppGraph.repository.snapshot.drop(1).collect {
                 try {
-                    HuginnWidget().updateAll(this@HuginnApp)
+                    updateWidgets(this@HuginnApp)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -72,7 +71,7 @@ class HuginnApp : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppGraph.authGate.signedOut.drop(1).collect {
                 try {
-                    HuginnWidget().updateAll(this@HuginnApp)
+                    updateWidgets(this@HuginnApp)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
