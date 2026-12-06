@@ -73,12 +73,15 @@ They said "go with your picks", so every how-choice below is mine.
   last 21 days has a temperature but rides exist.
 - **Line:** `Heat acclimation 60% (building), 4 hot rides in 2 weeks`. When the status is low, it adds
   `Keep hot rides shorter and easier, and drink more.`
+- **Rides without a temperature** (rides typed in by hand never get one): rides of 20+ minutes in the last 21 days
+  that lack `feelsC` add nothing, so the line adds `; 2 rides had no temperature` and leaves out the low advice.
 
 ### Personal patterns (server)
 
 All patterns use the last 90 days. Each needs at least 5 days in each group compared, and a minimum difference.
 
-1. **Sleep by shift:** sleep on days with a morning, mid or night shift against days off. Show the shift kind with the
+1. **Sleep by shift:** sleep on days with a morning, mid or night shift against days off. A day off starts no shift and
+   ends no night shift. Show the shift kind with the
    largest gap when it is at least 0.5 h. Example: `You sleep 1.4 h less before morning shifts (6.1 h vs 7.5 h on
    days off).`
 2. **HRV after a night shift:** the day a night shift ends against all other days. Minimum gap: 3 ms.
@@ -101,7 +104,7 @@ compute writes it on every run:
   yesterday. It shows the signs and the advice line.
 - **Ride card:** the heat acclimation line, plus the advice when the status is low.
 - **Trends:** a "Patterns" section, with the sentences and their detail lines, or `Patterns appear after a few weeks
-  of data.`
+  of data.` while there are under four weeks of days, and `No clear patterns in your data yet.` after that.
 - **Notification** text for `illness_watch`: the title is "Possible illness", the body lists the signs.
 
 ## Left to the builder

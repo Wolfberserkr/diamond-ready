@@ -1,5 +1,6 @@
 package com.wolfberserkr.huginn.core.insights
 
+import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.InsightHeat
 import com.wolfberserkr.huginn.core.data.InsightIllness
@@ -60,6 +61,13 @@ class InsightTextTest {
         val wait = listOf("Patterns appear after a few weeks of data." to "")
         assertEquals(wait, patternLines(snap(InsightsData())))
         assertEquals(wait, patternLines(snap(null)))
+    }
+
+    @Test fun noPatternsAfterWeeksOfDataSaysSoInsteadOfWaiting() {
+        val weeks = snap(InsightsData()).copy(history = (1..28).map { DayRow("2026-11-%02d".format(it)) })
+        assertEquals(listOf("No clear patterns in your data yet." to ""), patternLines(weeks))
+        val young = snap(InsightsData()).copy(history = (1..27).map { DayRow("2026-11-%02d".format(it)) })
+        assertEquals(listOf("Patterns appear after a few weeks of data." to ""), patternLines(young))
     }
 
     @Test fun illnessNotification() {
