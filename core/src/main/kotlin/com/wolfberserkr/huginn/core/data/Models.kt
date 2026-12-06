@@ -71,8 +71,8 @@ data class EventRow(
  * [weighIns] are the owner's weigh-ins in the fetched window (oldest first); [bodyFat] is read on the phone from
  * Health Connect. Both default to empty so an older cache still decodes. [xp] is the last 30 days of the XP ledger,
  * or null when it has not been loaded (a failed read, or a cache from before it existed): not the same as no XP.
- * [plans] and [shifts] (Jarvis's sleep plans and the upcoming roster) and [ride] (ride weather) follow the same
- * null-means-not-loaded rule.
+ * [plans] and [shifts] (Jarvis's sleep plans and the upcoming roster), [ride] (ride weather) and [insights] follow
+ * the same null-means-not-loaded rule.
  */
 @Serializable
 data class Snapshot(
@@ -86,7 +86,34 @@ data class Snapshot(
     val plans: List<PlanRow>? = null,
     val shifts: List<ShiftRow>? = null,
     val ride: List<RideRow>? = null,
+    val insights: InsightsRow? = null,
 )
+
+/** The `huginn_insights` row: [data] is rewritten whole by every server compute at [computedAt]. */
+@Serializable
+data class InsightsRow(val data: InsightsData, @SerialName("computed_at") val computedAt: String)
+
+@Serializable
+data class InsightsData(
+    val illness: InsightIllness? = null,
+    val heat: InsightHeat? = null,
+    val patterns: List<InsightPattern> = emptyList(),
+)
+
+/** [status] is watch, clear or calibrating; [date] is the health day it was judged on. */
+@Serializable
+data class InsightIllness(val status: String, val date: String? = null, val signs: List<InsightSign> = emptyList())
+
+/** [metric] is rhr, hrv or resp; [delta] is bpm, percent or breaths per minute against the owner's normal. */
+@Serializable
+data class InsightSign(val metric: String, val delta: Double, val text: String)
+
+/** Heat acclimation: [level] 0–100, [status] low, building, acclimated or unknown. */
+@Serializable
+data class InsightHeat(val level: Int, val status: String, val hotRides: Int = 0, val text: String, val advice: String? = null)
+
+@Serializable
+data class InsightPattern(val id: String, val text: String, val detail: String)
 
 /**
  * A `life_ride_weather` row from Jarvis: the best daylight ride on [localDate] ([rideFrom]..[rideTo], ISO instants;

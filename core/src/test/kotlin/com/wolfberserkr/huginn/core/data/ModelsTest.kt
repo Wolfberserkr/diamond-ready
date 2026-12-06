@@ -156,6 +156,24 @@ class ModelsTest {
         assertNull(HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""").ride)
     }
 
+    @Test fun insightsRowDecodesTableRow() {
+        val row = HuginnJson.decodeFromString(
+            InsightsRow.serializer(),
+            """{"user_id":"u","computed_at":"2026-12-07T13:30:00+00:00","data":{
+               "illness":{"status":"watch","date":"2026-12-07","signs":[{"metric":"rhr","delta":7,"text":"resting HR +7 bpm"},{"metric":"resp","delta":1.4,"text":"breathing +1.4/min"}]},
+               "heat":{"level":50,"status":"building","hotRides":5,"text":"Heat acclimation 50% (building), 5 hot rides in 2 weeks","advice":null},
+               "patterns":[{"id":"sleepByShift","text":"You sleep 1.4 h less before morning shifts (6.1 h vs 7.5 h on days off).","detail":"From 6 and 8 days in the last 90."}]}}""",
+        )
+        assertEquals("2026-12-07T13:30:00+00:00", row.computedAt)
+        assertEquals(InsightIllness("watch", "2026-12-07", listOf(InsightSign("rhr", 7.0, "resting HR +7 bpm"), InsightSign("resp", 1.4, "breathing +1.4/min"))), row.data.illness)
+        assertEquals(InsightHeat(50, "building", 5, "Heat acclimation 50% (building), 5 hot rides in 2 weeks", null), row.data.heat)
+        assertEquals("sleepByShift", row.data.patterns.single().id)
+        val bare = HuginnJson.decodeFromString(InsightsRow.serializer(), """{"computed_at":"x","data":{}}""")
+        assertNull(bare.data.illness)
+        assertEquals(emptyList(), bare.data.patterns)
+        assertNull(HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""").insights)
+    }
+
     @Test fun shiftRowDecodesTableRow() {
         val row = HuginnJson.decodeFromString(ShiftRow.serializer(), """{"starts_at":"2026-12-08T01:00:00+00:00","ends_at":"2026-12-08T09:00:00+00:00","kind":"Night"}""")
         assertEquals(ShiftRow("2026-12-08T01:00:00+00:00", "2026-12-08T09:00:00+00:00", "Night"), row)

@@ -38,7 +38,7 @@ class Repository(
         val fresh = fetched.copy(
             fetchedAt = clock(), bodyFat = fat, xp = xp,
             plans = fetched.plans ?: previous()?.plans, shifts = fetched.shifts ?: previous()?.shifts,
-            ride = fetched.ride ?: previous()?.ride,
+            ride = fetched.ride ?: previous()?.ride, insights = fetched.insights ?: previous()?.insights,
         )
         try {
             store.save(fresh)

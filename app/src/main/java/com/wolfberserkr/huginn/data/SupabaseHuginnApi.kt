@@ -10,6 +10,7 @@ import com.wolfberserkr.huginn.core.data.HuginnApiException
 import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.HuginnJson
+import com.wolfberserkr.huginn.core.data.InsightsRow
 import com.wolfberserkr.huginn.core.data.PlanRow
 import com.wolfberserkr.huginn.core.data.RideRow
 import com.wolfberserkr.huginn.core.data.ShiftRow
@@ -141,7 +142,19 @@ class SupabaseHuginnApi(
             plans = plansAround(dayRows.firstOrNull()?.localDate),
             shifts = upcomingShifts(),
             ride = rideDays(),
+            insights = insights(),
         )
+    }
+
+    /** The owner's `huginn_insights` row (owner-only by RLS). Null on failure or before the first compute. */
+    private suspend fun insights(): InsightsRow? = try {
+        val raw = client.from("huginn_insights").select(Columns.list("data", "computed_at")) { limit(1) }.data
+        HuginnJson.decodeFromString(ListSerializer(InsightsRow.serializer()), raw).firstOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "insights read failed", e)
+        null
     }
 
     /**
