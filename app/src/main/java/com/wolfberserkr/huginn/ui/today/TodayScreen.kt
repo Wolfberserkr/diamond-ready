@@ -141,6 +141,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(
     }
     day.metrics?.let { m -> item(key = "metrics") { MetricsRow(m) } }
     item(key = "sleep") { SleepPlanCard(snapshot) }
+    item(key = "ride") { RideCard(snapshot) }
     day.forecast?.let { f -> item(key = "forecast") { ForecastCard(f) } }
     GROUPS.forEach { (key, title) ->
         val items = day.checklist.filter { it.group == key }
