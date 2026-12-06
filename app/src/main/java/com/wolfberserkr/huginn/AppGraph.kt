@@ -8,6 +8,7 @@ import com.wolfberserkr.huginn.core.data.Repository
 import com.wolfberserkr.huginn.data.DataStoreSnapshotStore
 import com.wolfberserkr.huginn.data.SupabaseHuginnApi
 import com.wolfberserkr.huginn.health.HealthConnectWeightSync
+import com.wolfberserkr.huginn.sleep.SleepScheduler
 import com.wolfberserkr.huginn.widget.HuginnWidget
 import com.wolfberserkr.huginn.work.Schedule
 import kotlinx.coroutines.CancellationException
@@ -61,8 +62,12 @@ class HuginnApp : Application() {
                 } catch (e: Exception) {
                     // widget redraw is best effort
                 }
+                // A new plan or roster moves the sleep alarms and the next-shift widget.
+                SleepScheduler.reschedule(this@HuginnApp)
             }
         }
+        // At start, from the cached plan: restores alarms lost to a force stop or a revoked exact-alarm permission.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { SleepScheduler.reschedule(this@HuginnApp) }
         // Sign-out (or a fresh sign-in) flips the widget between "Sign in to Huginn" and the snapshot.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             AppGraph.authGate.signedOut.drop(1).collect {

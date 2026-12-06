@@ -10,6 +10,8 @@ import com.wolfberserkr.huginn.core.data.HuginnApiException
 import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.HuginnJson
+import com.wolfberserkr.huginn.core.data.PlanRow
+import com.wolfberserkr.huginn.core.data.ShiftRow
 import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
@@ -135,7 +137,49 @@ class SupabaseHuginnApi(
             fetchedAt = 0L,
             weighIns = weighInsSince(dayRows.lastOrNull()?.localDate),
             xp = xpSince(dayRows.firstOrNull()?.localDate),
+            plans = plansAround(dayRows.firstOrNull()?.localDate),
+            shifts = upcomingShifts(),
         )
+    }
+
+    /**
+     * Jarvis's day plans (`life_day_plan`, owner-only by RLS) from the day before [today] to three days after, oldest
+     * first. All columns are read, so rows decode before and after the server adds `wind_down_at` and `caffeine_by`.
+     * A failed read gives null (not loaded), which the repository fills from the previous snapshot.
+     */
+    private suspend fun plansAround(today: String?): List<PlanRow>? = try {
+        val day = today?.let(LocalDate::parse) ?: LocalDate.now(java.time.ZoneId.of("America/Aruba"))
+        val raw = client.from("life_day_plan").select {
+            filter {
+                gte("local_date", day.minusDays(1).toString())
+                lte("local_date", day.plusDays(3).toString())
+            }
+            order("local_date", Order.ASCENDING)
+        }.data
+        HuginnJson.decodeFromString(ListSerializer(PlanRow.serializer()), raw)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "day plan read failed", e)
+        null
+    }
+
+    /** The next confirmed shifts (`life_shifts`, owner-only by RLS) that haven't ended, soonest first; null on failure. */
+    private suspend fun upcomingShifts(): List<ShiftRow>? = try {
+        val raw = client.from("life_shifts").select(Columns.list("starts_at", "ends_at", "kind")) {
+            filter {
+                eq("status", "confirmed")
+                gt("ends_at", Instant.now().toString())
+            }
+            order("starts_at", Order.ASCENDING)
+            limit(10)
+        }.data
+        HuginnJson.decodeFromString(ListSerializer(ShiftRow.serializer()), raw)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "shift read failed", e)
+        null
     }
 
     /**

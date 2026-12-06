@@ -109,4 +109,33 @@ class ModelsTest {
         val row = HuginnJson.decodeFromString(XpRow.serializer(), """{"user_id":"u","local_date":"2026-12-05","stat":"rec","amount":10,"source":"hrv","ref":"2026-12-05"}""")
         assertEquals(XpRow("2026-12-05", "rec", 10.0, "hrv", "2026-12-05"), row)
     }
+
+    @Test fun oldCacheWithoutPlansDecodes() {
+        val snap = HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""")
+        assertNull(snap.plans)
+        assertNull(snap.shifts)
+    }
+
+    @Test fun planRowDecodesNullNewColumns() {
+        val row = HuginnJson.decodeFromString(
+            PlanRow.serializer(),
+            """{"local_date":"2026-12-08","shift_kind":null,"wake_at":"2026-12-08T15:00:00+00:00","bed_at":"2026-12-08T10:00:00+00:00","nap_from":null,"nap_to":null}""",
+        )
+        assertEquals(PlanRow("2026-12-08", null, "2026-12-08T15:00:00+00:00", "2026-12-08T10:00:00+00:00"), row)
+        assertNull(row.windDownAt)
+        assertNull(row.caffeineBy)
+    }
+
+    @Test fun planRowDecodesNullTimes() {
+        val row = HuginnJson.decodeFromString(
+            PlanRow.serializer(),
+            """{"local_date":"2026-12-08","wake_at":null,"bed_at":null}""",
+        )
+        assertEquals(PlanRow("2026-12-08", null, null, null), row)
+    }
+
+    @Test fun shiftRowDecodesTableRow() {
+        val row = HuginnJson.decodeFromString(ShiftRow.serializer(), """{"starts_at":"2026-12-08T01:00:00+00:00","ends_at":"2026-12-08T09:00:00+00:00","kind":"Night"}""")
+        assertEquals(ShiftRow("2026-12-08T01:00:00+00:00", "2026-12-08T09:00:00+00:00", "Night"), row)
+    }
 }

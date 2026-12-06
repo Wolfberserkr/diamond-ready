@@ -71,6 +71,7 @@ data class EventRow(
  * [weighIns] are the owner's weigh-ins in the fetched window (oldest first); [bodyFat] is read on the phone from
  * Health Connect. Both default to empty so an older cache still decodes. [xp] is the last 30 days of the XP ledger,
  * or null when it has not been loaded (a failed read, or a cache from before it existed): not the same as no XP.
+ * [plans] and [shifts] (Jarvis's sleep plans and the upcoming roster) follow the same null-means-not-loaded rule.
  */
 @Serializable
 data class Snapshot(
@@ -81,6 +82,33 @@ data class Snapshot(
     val weighIns: List<WeighIn> = emptyList(),
     val bodyFat: List<BodyFatPoint> = emptyList(),
     val xp: List<XpRow>? = null,
+    val plans: List<PlanRow>? = null,
+    val shifts: List<ShiftRow>? = null,
+)
+
+/**
+ * A `life_day_plan` row from Jarvis: the sleep that ends on [localDate]. [bedAt] is the bedtime before it (the night
+ * before, or the morning after a night shift); [wakeAt] is on [localDate]. Times are ISO instants. [windDownAt] and
+ * [caffeineBy] are null on rows planned before the server stored them; a row without [wakeAt] or [bedAt] is skipped.
+ */
+@Serializable
+data class PlanRow(
+    @SerialName("local_date") val localDate: String,
+    @SerialName("shift_kind") val shiftKind: String? = null,
+    @SerialName("wake_at") val wakeAt: String? = null,
+    @SerialName("bed_at") val bedAt: String? = null,
+    @SerialName("nap_from") val napFrom: String? = null,
+    @SerialName("nap_to") val napTo: String? = null,
+    @SerialName("wind_down_at") val windDownAt: String? = null,
+    @SerialName("caffeine_by") val caffeineBy: String? = null,
+)
+
+/** A confirmed `life_shifts` row: ISO instants and the roster's label ("Night", "Double (DS)", ...). */
+@Serializable
+data class ShiftRow(
+    @SerialName("starts_at") val startsAt: String,
+    @SerialName("ends_at") val endsAt: String,
+    val kind: String = "",
 )
 
 /** A `huginn_xp` ledger row: XP a stat earned (or lost to decay, negative) from one [source] on [localDate]. */
