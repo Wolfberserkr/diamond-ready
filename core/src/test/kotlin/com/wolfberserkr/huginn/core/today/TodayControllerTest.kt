@@ -4,6 +4,7 @@ import com.wolfberserkr.huginn.core.data.ChecklistItem
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
+import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.data.Repository
 import com.wolfberserkr.huginn.core.data.SessionState
@@ -36,17 +37,22 @@ class TodayControllerTest {
         var computeCalls = 0
         var fetchCalls = 0
         var fetchFails = false
+        var offline = false
         override suspend fun signIn(email: String, password: String) {}
         override suspend fun sessionState() = SessionState.SIGNED_IN
         override suspend fun fetchSnapshot(days: Int): Snapshot {
             fetchCalls++
+            if (offline) throw HuginnOfflineException("Unable to resolve host \"example.supabase.co\"")
             if (fetchFails) throw IllegalStateException("offline")
             return snap
         }
         override suspend fun eventsSince(after: String?) = emptyList<EventRow>()
         override suspend fun tick(itemId: String, done: Boolean): DayRow? { tickCalls++; return tickGate.await() }
         override suspend fun uploadWeights(weighIns: List<WeighIn>) = 0
-        override suspend fun compute() { computeCalls++ }
+        override suspend fun compute() {
+            computeCalls++
+            if (offline) throw HuginnOfflineException("session not ready")
+        }
     }
 
     private class MemStore : SnapshotStore {
@@ -84,6 +90,26 @@ class TodayControllerTest {
         assertTrue(end.pending.isEmpty())
         assertNull(end.error)
         assertEquals(server, f.repo.snapshot.value!!.today)
+    }
+
+    @Test fun offlineRefreshSaysSoInPlainWordsAndKeepsTheSavedDay() = runTest {
+        val f = fixture(day(item("fuel:water")))
+        f.api.offline = true
+        f.c.refresh()
+        runCurrent()
+        val st = f.c.state.value
+        assertEquals("No connection. Showing what was saved as of 20:00.", st.error) // fetchedAt 0 is 20:00 in Aruba
+        assertEquals(day(item("fuel:water")), st.day)
+    }
+
+    @Test fun offlineTickSaysItWasNotSaved() = runTest {
+        val f = fixture(day(item("fuel:water")))
+        f.c.onTick("fuel:water")
+        runCurrent()
+        f.api.tickGate.completeExceptionally(HuginnOfflineException("network error"))
+        runCurrent()
+        assertEquals("No connection. The tick was not saved.", f.c.state.value.error)
+        assertFalse(f.c.state.value.day!!.checklist.first().done)
     }
 
     @Test fun throwRevertsAndSetsError() = runTest {

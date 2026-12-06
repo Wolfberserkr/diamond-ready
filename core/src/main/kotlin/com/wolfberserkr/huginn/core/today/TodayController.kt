@@ -2,6 +2,7 @@ package com.wolfberserkr.huginn.core.today
 
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
+import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.Repository
 import com.wolfberserkr.huginn.core.work.WeightSync
 import kotlinx.coroutines.CancellationException
@@ -86,7 +87,8 @@ class TodayController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                local.update { it.copy(overrides = it.overrides - itemId, pending = it.pending - itemId, error = e.message ?: e.toString()) }
+                val error = if (e is HuginnOfflineException) "No connection. The tick was not saved." else e.message ?: e.toString()
+                local.update { it.copy(overrides = it.overrides - itemId, pending = it.pending - itemId, error = error) }
             }
         }
     }
@@ -106,10 +108,17 @@ class TodayController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            local.update { it.copy(error = e.message ?: e.toString()) }
+            local.update { it.copy(error = refreshError(e)) }
         }
-        repo.refresh().onFailure { e -> local.update { it.copy(error = e.message ?: e.toString()) } }
+        repo.refresh().onFailure { e -> local.update { it.copy(error = refreshError(e)) } }
     }
 
     fun clearError() = local.update { it.copy(error = null) }
+
+    /** Offline in plain words, with when the shown data was saved; any other failure keeps its own message. */
+    private fun refreshError(e: Throwable): String {
+        if (e !is HuginnOfflineException) return e.message ?: e.toString()
+        val saved = repo.snapshot.value?.let { "Showing what was saved ${repo.asOfLabel(it)}." } ?: "Nothing is saved on this phone yet."
+        return "No connection. $saved"
+    }
 }

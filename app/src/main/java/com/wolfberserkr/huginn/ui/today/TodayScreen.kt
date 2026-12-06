@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import com.wolfberserkr.huginn.core.a11y.checkState
 import com.wolfberserkr.huginn.core.a11y.forecastSpoken
+import com.wolfberserkr.huginn.core.today.waitingLines
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -128,6 +129,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(
     item(key = "dial") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             day.readiness?.let { ReadinessDial(it) }
+            // Before last night's sleep data syncs (or while offline): say so, with yesterday's forecast for today.
+            waitingLines(snapshot).forEach {
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = Muted, textAlign = TextAlign.Center)
+            }
             asOf?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
             proverbFor(LocalDate.now(ZoneId.systemDefault()))?.let {
                 Text(
