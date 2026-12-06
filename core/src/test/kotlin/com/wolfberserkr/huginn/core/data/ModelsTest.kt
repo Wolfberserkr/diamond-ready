@@ -134,6 +134,46 @@ class ModelsTest {
         assertEquals(PlanRow("2026-12-08", null, null, null), row)
     }
 
+    @Test fun rideRowDecodesTableRow() {
+        val row = HuginnJson.decodeFromString(
+            RideRow.serializer(),
+            """{"user_id":"u","local_date":"2026-12-07","ride_from":"2026-12-07T11:00:00+00:00","ride_to":"2026-12-07T12:30:00+00:00",
+               "ride_minutes":90,"ride_code":"E1","verdict":"good","feels_max":29,"wind_kmh":24,"gust_kmh":36,"wind_dir":"E","uv_max":3,
+               "rain_pct":0,"uv_from":"2026-12-07T14:00:00+00:00","uv_to":"2026-12-07T19:00:00+00:00","uv_peak":11,
+               "rain_from":null,"rain_to":null,"rain_peak":null,"fetched_at":"2026-12-07T13:07:00+00:00","updated_at":"2026-12-07T13:07:01+00:00"}""",
+        )
+        assertEquals(
+            RideRow(
+                localDate = "2026-12-07", rideFrom = "2026-12-07T11:00:00+00:00", rideTo = "2026-12-07T12:30:00+00:00", rideMinutes = 90,
+                rideCode = "E1", verdict = "good", feelsMax = 29, windKmh = 24, gustKmh = 36, windDir = "E", uvMax = 3, rainPct = 0,
+                uvFrom = "2026-12-07T14:00:00+00:00", uvTo = "2026-12-07T19:00:00+00:00", uvPeak = 11, fetchedAt = "2026-12-07T13:07:00+00:00",
+            ),
+            row,
+        )
+        val empty = HuginnJson.decodeFromString(RideRow.serializer(), """{"local_date":"2026-12-07","fetched_at":"2026-12-07T13:07:00+00:00"}""")
+        assertNull(empty.rideFrom)
+        assertNull(empty.verdict)
+        assertNull(HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""").ride)
+    }
+
+    @Test fun insightsRowDecodesTableRow() {
+        val row = HuginnJson.decodeFromString(
+            InsightsRow.serializer(),
+            """{"user_id":"u","computed_at":"2026-12-07T13:30:00+00:00","data":{
+               "illness":{"status":"watch","date":"2026-12-07","signs":[{"metric":"rhr","delta":7,"text":"resting HR +7 bpm"},{"metric":"resp","delta":1.4,"text":"breathing +1.4/min"}]},
+               "heat":{"level":50,"status":"building","hotRides":5,"text":"Heat acclimation 50% (building), 5 hot rides in 2 weeks","advice":null},
+               "patterns":[{"id":"sleepByShift","text":"You sleep 1.4 h less before morning shifts (6.1 h vs 7.5 h on days off).","detail":"From 6 and 8 days in the last 90."}]}}""",
+        )
+        assertEquals("2026-12-07T13:30:00+00:00", row.computedAt)
+        assertEquals(InsightIllness("watch", "2026-12-07", listOf(InsightSign("rhr", 7.0, "resting HR +7 bpm"), InsightSign("resp", 1.4, "breathing +1.4/min"))), row.data.illness)
+        assertEquals(InsightHeat(50, "building", 5, "Heat acclimation 50% (building), 5 hot rides in 2 weeks", null), row.data.heat)
+        assertEquals("sleepByShift", row.data.patterns.single().id)
+        val bare = HuginnJson.decodeFromString(InsightsRow.serializer(), """{"computed_at":"x","data":{}}""")
+        assertNull(bare.data.illness)
+        assertEquals(emptyList(), bare.data.patterns)
+        assertNull(HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""").insights)
+    }
+
     @Test fun shiftRowDecodesTableRow() {
         val row = HuginnJson.decodeFromString(ShiftRow.serializer(), """{"starts_at":"2026-12-08T01:00:00+00:00","ends_at":"2026-12-08T09:00:00+00:00","kind":"Night"}""")
         assertEquals(ShiftRow("2026-12-08T01:00:00+00:00", "2026-12-08T09:00:00+00:00", "Night"), row)

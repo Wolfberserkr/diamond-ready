@@ -10,7 +10,9 @@ import com.wolfberserkr.huginn.core.data.HuginnApiException
 import com.wolfberserkr.huginn.core.data.HuginnAuthException
 import com.wolfberserkr.huginn.core.data.HuginnOfflineException
 import com.wolfberserkr.huginn.core.data.HuginnJson
+import com.wolfberserkr.huginn.core.data.InsightsRow
 import com.wolfberserkr.huginn.core.data.PlanRow
+import com.wolfberserkr.huginn.core.data.RideRow
 import com.wolfberserkr.huginn.core.data.ShiftRow
 import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.data.Snapshot
@@ -139,7 +141,41 @@ class SupabaseHuginnApi(
             xp = xpSince(dayRows.firstOrNull()?.localDate),
             plans = plansAround(dayRows.firstOrNull()?.localDate),
             shifts = upcomingShifts(),
+            ride = rideDays(),
+            insights = insights(),
         )
+    }
+
+    /** The owner's `huginn_insights` row (owner-only by RLS). Null on failure or before the first compute. */
+    private suspend fun insights(): InsightsRow? = try {
+        val raw = client.from("huginn_insights").select(Columns.list("data", "computed_at")) { limit(1) }.data
+        HuginnJson.decodeFromString(ListSerializer(InsightsRow.serializer()), raw).firstOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "insights read failed", e)
+        null
+    }
+
+    /**
+     * Jarvis's ride weather (`life_ride_weather`, owner-only by RLS) from yesterday to tomorrow, by the Aruba date.
+     * Null on failure (not loaded), which the repository fills from the previous snapshot.
+     */
+    private suspend fun rideDays(): List<RideRow>? = try {
+        val day = LocalDate.now(java.time.ZoneId.of("America/Aruba"))
+        val raw = client.from("life_ride_weather").select {
+            filter {
+                gte("local_date", day.minusDays(1).toString())
+                lte("local_date", day.plusDays(1).toString())
+            }
+            order("local_date", Order.ASCENDING)
+        }.data
+        HuginnJson.decodeFromString(ListSerializer(RideRow.serializer()), raw)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "ride weather read failed", e)
+        null
     }
 
     /**

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wolfberserkr.huginn.AppGraph
+import com.wolfberserkr.huginn.core.insights.patternLines
 import com.wolfberserkr.huginn.core.ui.NO_DRIVERS
 import com.wolfberserkr.huginn.core.ui.TrendRange
 import com.wolfberserkr.huginn.core.ui.driverCards
@@ -69,6 +70,7 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
     val drivers = remember(all) { driverCards(all) } // all fetched days, never the range
     val hit = remember(points) { hitRateText(hitRate(points)) }
     val habit = remember(history, range) { habitText(habitLine(history, range)) }
+    val patterns = remember(snap) { snap?.let(::patternLines).orEmpty() }
 
     var scrubIndex by remember(points) { mutableStateOf<Int?>(null) }
     val scrub = Scrub(scrubIndex) { scrubIndex = it }
@@ -145,6 +147,7 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
                     }
                 }
             }
+            if (patterns.isNotEmpty()) item(key = "patterns") { Patterns(patterns) }
             item(key = "habit") { Text(habit, style = MaterialTheme.typography.bodyLarge) }
         }
     }
@@ -156,6 +159,20 @@ private fun RangeSwitch(selected: TrendRange, onSelect: (TrendRange) -> Unit) {
         TrendRange.entries.forEach { r ->
             TextButton(onClick = { onSelect(r) }) {
                 Text(r.label, style = MaterialTheme.typography.titleMedium, color = if (r == selected) Amber else Muted)
+            }
+        }
+    }
+}
+
+/** Personal patterns from the owner's last 90 days: a sentence and its "From N and M days" detail. */
+@Composable
+private fun Patterns(lines: List<Pair<String, String>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("PATTERNS", style = MaterialTheme.typography.titleMedium, color = Muted)
+        lines.forEach { (text, detail) ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyLarge)
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelMedium, color = Muted)
             }
         }
     }

@@ -1,8 +1,13 @@
 package com.wolfberserkr.huginn.core.work
 
 import com.wolfberserkr.huginn.core.data.EventRow
+import com.wolfberserkr.huginn.core.insights.ILLNESS_ADVICE
+import com.wolfberserkr.huginn.core.insights.ILLNESS_TITLE
+import com.wolfberserkr.huginn.core.insights.signsSentence
 import com.wolfberserkr.huginn.core.ui.statName
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -56,6 +61,12 @@ fun notificationText(e: EventRow): Pair<String, String> {
             val score = p.int("score")
             (if (score != null) "Tomorrow \u2248 $score" else "Low readiness tomorrow") to
                 (p["why"]?.jsonPrimitive?.contentOrNull ?: "")
+        }
+        "illness_watch" -> {
+            val texts = runCatching {
+                p["signs"]?.jsonArray?.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }
+            }.getOrNull().orEmpty()
+            ILLNESS_TITLE to listOfNotNull(signsSentence(texts), ILLNESS_ADVICE).joinToString(" ")
         }
         else -> "Huginn update" to ""
     }
