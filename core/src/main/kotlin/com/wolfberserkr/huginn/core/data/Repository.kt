@@ -34,7 +34,11 @@ class Repository(
         val fat = readBodyFat() ?: previousBodyFat()
         // A failed ledger read (null) keeps the previous ledger, so the stat sheets never present "no XP" as fact.
         val xp = fetched.xp ?: previous()?.xp
-        val fresh = fetched.copy(fetchedAt = clock(), bodyFat = fat, xp = xp)
+        // Plans and shifts follow the same rule: a failed read keeps what we had, so alarms aren't dropped.
+        val fresh = fetched.copy(
+            fetchedAt = clock(), bodyFat = fat, xp = xp,
+            plans = fetched.plans ?: previous()?.plans, shifts = fetched.shifts ?: previous()?.shifts,
+        )
         try {
             store.save(fresh)
         } catch (e: CancellationException) {

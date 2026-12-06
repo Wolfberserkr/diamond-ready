@@ -221,4 +221,36 @@ class RepositoryTest {
         repo.refresh()
         assertEquals(emptyList(), repo.snapshot.value!!.xp)
     }
+
+    // ---- Sleep plans and shifts ----
+    private val plans = listOf(PlanRow("2026-12-08", "Night", "2026-12-08T15:00:00Z", "2026-12-08T10:00:00Z"))
+    private val shifts = listOf(ShiftRow("2026-12-08T01:00:00Z", "2026-12-08T09:00:00Z", "Night"))
+
+    @Test fun failedPlanReadKeepsPrevious() = runTest {
+        var next: List<PlanRow>? = plans
+        val repo = Repository(FakeApi { snap().copy(plans = next) }, MemStore()) { 0L }
+        repo.refresh()
+        next = null
+        repo.refresh()
+        assertEquals(plans, repo.snapshot.value!!.plans)
+        next = emptyList()
+        repo.refresh()
+        assertEquals(emptyList(), repo.snapshot.value!!.plans)
+    }
+
+    @Test fun failedShiftReadKeepsPrevious() = runTest {
+        var next: List<ShiftRow>? = shifts
+        val repo = Repository(FakeApi { snap().copy(shifts = next) }, MemStore()) { 0L }
+        repo.refresh()
+        next = null
+        repo.refresh()
+        assertEquals(shifts, repo.snapshot.value!!.shifts)
+    }
+
+    @Test fun failedPlanReadOnColdStartKeepsCached() = runTest {
+        val repo = Repository(FakeApi { snap() }, MemStore(snap().copy(plans = plans, shifts = shifts))) { 0L }
+        repo.refresh()
+        assertEquals(plans, repo.snapshot.value!!.plans)
+        assertEquals(shifts, repo.snapshot.value!!.shifts)
+    }
 }
