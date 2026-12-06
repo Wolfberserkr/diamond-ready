@@ -9,6 +9,8 @@ import android.util.Log
 import com.wolfberserkr.huginn.AppGraph
 import com.wolfberserkr.huginn.core.sleep.SleepAction
 import com.wolfberserkr.huginn.core.sleep.SleepAlarm
+import com.wolfberserkr.huginn.core.sleep.SleepMode
+import com.wolfberserkr.huginn.core.sleep.idleModes
 import com.wolfberserkr.huginn.core.sleep.sleepAlarms
 import com.wolfberserkr.huginn.widget.ShiftWidgetUpdates
 import kotlinx.coroutines.sync.Mutex
@@ -18,10 +20,11 @@ import java.time.Instant
 /**
  * Turns the cached plan into exact alarms (see [sleepAlarms]). Called after every new snapshot, at app start, after
  * boot and clock changes, after a Sleep options change, and after "Not tonight". Idempotent: each alarm id is reused,
- * ids no longer wanted are cancelled, an action due now runs at once, and a mode with nothing scheduled is switched off.
+ * ids no longer wanted are cancelled, an action due now runs at once, and a mode with no period under way is switched off.
  */
 object SleepScheduler {
-    private val lock = Mutex()
+    /** Shared with [SleepActions.perform], so a rule is never created twice by an alarm and a reschedule at once. */
+    internal val lock = Mutex()
 
     /** Every id [sleepAlarms] can produce (41001–41007). */
     private val ALL_IDS = (41_001..41_007).toList()
@@ -38,7 +41,9 @@ object SleepScheduler {
                 // Without Do Not Disturb access (or below Android 15 for grayscale) those switches are off in effect.
                 it.copy(dnd = it.dnd && modes.hasAccess(), grayscale = it.grayscale && modes.hasAccess() && modes.grayscaleSupported)
             }
-            val alarms = sleepAlarms(snapshot?.plans.orEmpty(), now, prefs, store.skipped(), store.started())
+            val plans = snapshot?.plans.orEmpty()
+            val skipped = store.skipped()
+            val alarms = sleepAlarms(plans, now, prefs, skipped, store.started())
             val am = ctx.getSystemService(AlarmManager::class.java)
 
             val due = alarms.filter { !it.at.isAfter(now.plusSeconds(5)) }
@@ -46,19 +51,24 @@ object SleepScheduler {
             ALL_IDS.filter { id -> later.none { it.id == id } }.forEach { id -> existing(ctx, id)?.let(am::cancel) }
             later.forEach { set(am, it.at.toEpochMilli(), pending(ctx, it)) }
 
-            if (alarms.none { it.action == SleepAction.WINDDOWN_ON || it.action == SleepAction.WINDDOWN_OFF }) {
-                modes.set(SleepModes.WINDDOWN, on = false, grayscale = false)
-            }
-            if (alarms.none { it.action == SleepAction.SLEEP_ON || it.action == SleepAction.SLEEP_OFF }) {
-                modes.set(SleepModes.SLEEP, on = false, grayscale = false)
-            }
-            due.forEach { SleepActions.perform(ctx, it.action, it.key) }
+            // A mode with no period under way is switched off now, even if a later period of it is scheduled: its own
+            // period may have moved, vanished, or ended while the phone was off.
+            val idle = idleModes(plans, now, prefs, skipped)
+            if (SleepMode.WINDDOWN in idle) modes.set(SleepModes.WINDDOWN, on = false, grayscale = false)
+            if (SleepMode.SLEEP in idle) modes.set(SleepModes.SLEEP, on = false, grayscale = false)
+            due.forEach { SleepActions.performLocked(ctx, it.action, it.key) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("SleepScheduler", "reschedule failed", e)
         }
-        ShiftWidgetUpdates.schedule(ctx)
+        try {
+            ShiftWidgetUpdates.schedule(ctx)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("SleepScheduler", "shift widget update failed", e) // best effort, like the other widget
+        }
     }
 
     private fun set(am: AlarmManager, at: Long, pi: PendingIntent) {

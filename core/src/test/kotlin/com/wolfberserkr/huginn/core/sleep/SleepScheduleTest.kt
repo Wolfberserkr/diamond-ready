@@ -117,4 +117,31 @@ class SleepScheduleTest {
         assertEquals(emptyList(), alarms("2026-12-07T14:00", rows = emptyList()))
         assertEquals(emptyList(), alarms("2026-12-09T14:00")) // everything is in the past
     }
+
+    // ---- Which modes must be off now (review fix) ----
+    private fun idle(now: String, prefs: SleepPrefs = SleepPrefs(), skipped: Set<String> = emptySet(), rows: List<PlanRow> = plans) =
+        idleModes(rows, at(now), prefs, skipped)
+
+    @Test fun vanishedNapWithLaterSleepStopsSleepMode() {
+        // Mid-nap, the roster change removes the nap; tonight's sleep is still planned.
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-07T17:00", rows = listOf(mon.copy(napFrom = null, napTo = null), tue)))
+        assertEquals(setOf(SleepMode.WINDDOWN), idle("2026-12-07T17:00")) // with the nap, sleep mode stays as it is
+    }
+
+    @Test fun movedWakeStopsSleepMode() {
+        // Asleep at 07:00; the plan's wake moves to 06:45, before now.
+        val moved = tue.copy(wakeAt = "2026-12-08T10:45:00+00:00")
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T07:00", rows = listOf(mon, moved)))
+        assertEquals(setOf(SleepMode.WINDDOWN), idle("2026-12-08T07:00"))
+    }
+
+    @Test fun rebootAfterWakeStopsEverything() =
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T12:00"))
+
+    @Test fun windDownUnderWayKeepsWindDown() = assertEquals(setOf(SleepMode.SLEEP), idle("2026-12-08T05:30"))
+
+    @Test fun switchOffOrSkipMakesModeIdle() {
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T07:00", SleepPrefs(dnd = false)))
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T05:30", skipped = setOf("2026-12-08")))
+    }
 }

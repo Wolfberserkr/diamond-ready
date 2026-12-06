@@ -60,3 +60,23 @@ fun sleepAlarms(plans: List<PlanRow>, now: Instant, prefs: SleepPrefs, skipped: 
     }
     return out.sortedWith(compareBy<SleepAlarm>({ it.at }, { it.action.ordinal }))
 }
+
+/** Huginn's two Android modes. */
+enum class SleepMode { WINDDOWN, SLEEP }
+
+/**
+ * The modes with no period under way right now, which the app switches off at once. A mode whose period moved,
+ * vanished or ended while the phone was off would otherwise stay on until its next scheduled OFF, which may belong
+ * to a later period. A mode with a period under way is left as it is (the owner may have switched it off by hand).
+ */
+fun idleModes(plans: List<PlanRow>, now: Instant, prefs: SleepPrefs, skipped: Set<String>): Set<SleepMode> {
+    fun underWay(start: Instant, end: Instant) = !start.isAfter(now) && end.isAfter(now)
+    val sleep = nextSleep(plans, now)?.takeIf { it.date !in skipped }
+    val nap = nextNap(plans, now)
+    val windDownOn = prefs.grayscale && sleep != null && underWay(sleep.windDown, sleep.bed)
+    val sleepOn = prefs.dnd && ((sleep != null && underWay(sleep.bed, sleep.wake)) || (nap != null && underWay(nap.from, nap.to)))
+    return buildSet {
+        if (!windDownOn) add(SleepMode.WINDDOWN)
+        if (!sleepOn) add(SleepMode.SLEEP)
+    }
+}

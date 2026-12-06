@@ -45,10 +45,16 @@ class SleepModes(context: Context, private val store: SleepPrefsStore) {
     @RequiresApi(Build.VERSION_CODES.Q)
     private suspend fun ensureRule(mode: String, grayscale: Boolean): String? {
         val rule = buildRule(mode, grayscale)
-        val existing = store.ruleId(mode)
-        if (existing != null && nm.getAutomaticZenRule(existing) != null) {
-            nm.updateAutomaticZenRule(existing, rule)
-            return existing
+        // Find this mode's rules by condition id, not only by the stored id, so a rule left over from a lost id (or
+        // an earlier race) is reused, and any duplicate is removed (removing a rule also ends its Do Not Disturb).
+        val mine = nm.automaticZenRules.filterValues { it.conditionId == conditionId(mode) }.keys
+        val stored = store.ruleId(mode)
+        val keep = stored?.takeIf { it in mine } ?: mine.firstOrNull()
+        (mine - setOfNotNull(keep)).forEach { nm.removeAutomaticZenRule(it) }
+        if (keep != null) {
+            nm.updateAutomaticZenRule(keep, rule)
+            if (keep != stored) store.setRuleId(mode, keep)
+            return keep
         }
         val id = nm.addAutomaticZenRule(rule) ?: return null
         store.setRuleId(mode, id)

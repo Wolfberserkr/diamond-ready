@@ -18,6 +18,7 @@ import com.wolfberserkr.huginn.core.sleep.SleepAction
 import com.wolfberserkr.huginn.core.sleep.countdownText
 import com.wolfberserkr.huginn.core.sleep.countdownTitle
 import com.wolfberserkr.huginn.core.sleep.nextSleep
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -27,7 +28,12 @@ object SleepActions {
     const val CHANNEL_ID = "sleep"
     private const val NOTIFICATION_ID = 41_100
 
-    suspend fun perform(context: Context, action: SleepAction, key: String) {
+    /** From an alarm: runs under the scheduler's lock. */
+    suspend fun perform(context: Context, action: SleepAction, key: String) =
+        SleepScheduler.lock.withLock { performLocked(context, action, key) }
+
+    /** Caller holds [SleepScheduler.lock]. */
+    internal suspend fun performLocked(context: Context, action: SleepAction, key: String) {
         val ctx = context.applicationContext
         AppGraph.init(ctx)
         val store = SleepPrefsStore(ctx)
