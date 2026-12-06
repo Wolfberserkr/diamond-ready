@@ -1,6 +1,7 @@
 package com.wolfberserkr.huginn.core.a11y
 
 import com.wolfberserkr.huginn.core.Band
+import com.wolfberserkr.huginn.core.data.Forecast
 import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.ui.StatCard
 import com.wolfberserkr.huginn.core.ui.TrendRange
@@ -21,6 +22,10 @@ fun dialSpoken(r: Readiness): String {
     val band = Band.parse(r.band) ?: Band.forScore(r.score)
     return "Readiness ${r.score} of 100, ${band.wire}" + if (r.calibrating) ", calibrating" else ""
 }
+
+/** Today's forecast card: "Tomorrow 65 of 100, moderate", read once with the final score. */
+fun forecastSpoken(f: Forecast): String =
+    "Tomorrow ${f.score} of 100, ${(Band.parse(f.band) ?: Band.forScore(f.score)).wire}"
 
 /** "Strength, level 12, 40 percent to level 13", plus ", fading" and ", next level about 13 December". */
 fun statSpoken(card: StatCard): String = buildString {

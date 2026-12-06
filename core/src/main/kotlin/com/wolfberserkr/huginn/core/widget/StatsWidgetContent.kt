@@ -50,6 +50,8 @@ fun WidgetContent.spoken(): String = when {
         append(". ")
         forecast?.let { append("Tomorrow $it. ") }
         level?.let { append("Level $it. ") }
+        // The large widget's "All done for today" line is hidden behind this description, so say it here.
+        if (allDone) append("All done for today. ")
         append("Opens Huginn.")
     }
 }

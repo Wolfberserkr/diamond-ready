@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import com.wolfberserkr.huginn.core.a11y.checkState
+import com.wolfberserkr.huginn.core.a11y.forecastSpoken
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -184,7 +185,12 @@ private fun ForecastCard(f: Forecast) {
     val entrance by rememberEntrance()
     val shown = animatedValue(f.score.coerceIn(0, 100).toFloat()) * entrance
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Read once with the final score, never mid-count.
+        Row(
+            Modifier.clearAndSetSemantics { contentDescription = forecastSpoken(f) },
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text("Tomorrow", style = MaterialTheme.typography.titleMedium, color = Muted)
             Text(countText(shown), style = MaterialTheme.typography.headlineMedium, color = band.color())
             Text(band.wire, style = MaterialTheme.typography.labelMedium, color = band.color())

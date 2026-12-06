@@ -58,6 +58,7 @@ class StatsWidgetContentTest {
         assertEquals("Readiness 72, ready. Tomorrow 65. Level 14. Opens Huginn.", full.spoken())
         assertEquals("Readiness 72, ready. Opens Huginn.", full.copy(forecast = null, level = null).spoken())
         assertEquals("Readiness waiting for sleep data. Opens Huginn.", full.copy(score = null, band = null, forecast = null, level = null).spoken())
+        assertEquals("Readiness 72, ready. Tomorrow 65. Level 14. All done for today. Opens Huginn.", full.copy(allDone = true).spoken())
         assertEquals("Sign in to Huginn", full.copy(signedOut = true).spoken())
         assertEquals("No data yet", full.copy(hasData = false).spoken())
     }

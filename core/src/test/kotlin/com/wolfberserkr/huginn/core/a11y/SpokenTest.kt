@@ -1,5 +1,6 @@
 package com.wolfberserkr.huginn.core.a11y
 
+import com.wolfberserkr.huginn.core.data.Forecast
 import com.wolfberserkr.huginn.core.data.Readiness
 import com.wolfberserkr.huginn.core.sleep.isEmoji
 import com.wolfberserkr.huginn.core.ui.StatCard
@@ -16,6 +17,11 @@ class SpokenTest {
         assertEquals("Readiness 72 of 100, ready", dialSpoken(Readiness(72, "ready")))
         assertEquals("Readiness 40 of 100, low, calibrating", dialSpoken(Readiness(40, "low", calibrating = true)))
         assertEquals("Readiness 60 of 100, moderate", dialSpoken(Readiness(60, "?")))
+    }
+
+    @Test fun forecastCard() {
+        assertEquals("Tomorrow 65 of 100, moderate", forecastSpoken(Forecast("2026-12-09", 65, "moderate")))
+        assertEquals("Tomorrow 80 of 100, ready", forecastSpoken(Forecast("2026-12-09", 80, "?")))
     }
 
     @Test fun statCards() {
