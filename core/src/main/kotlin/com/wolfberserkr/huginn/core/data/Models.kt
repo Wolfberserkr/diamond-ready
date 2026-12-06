@@ -71,7 +71,8 @@ data class EventRow(
  * [weighIns] are the owner's weigh-ins in the fetched window (oldest first); [bodyFat] is read on the phone from
  * Health Connect. Both default to empty so an older cache still decodes. [xp] is the last 30 days of the XP ledger,
  * or null when it has not been loaded (a failed read, or a cache from before it existed): not the same as no XP.
- * [plans] and [shifts] (Jarvis's sleep plans and the upcoming roster) follow the same null-means-not-loaded rule.
+ * [plans] and [shifts] (Jarvis's sleep plans and the upcoming roster) and [ride] (ride weather) follow the same
+ * null-means-not-loaded rule.
  */
 @Serializable
 data class Snapshot(
@@ -84,6 +85,35 @@ data class Snapshot(
     val xp: List<XpRow>? = null,
     val plans: List<PlanRow>? = null,
     val shifts: List<ShiftRow>? = null,
+    val ride: List<RideRow>? = null,
+)
+
+/**
+ * A `life_ride_weather` row from Jarvis: the best daylight ride on [localDate] ([rideFrom]..[rideTo], ISO instants;
+ * null when nothing fits around the shifts and sleep), how it will feel, and the day's UV 8+ and rain warnings.
+ * [verdict] is good, ok or hard. [fetchedAt] is when the forecast was fetched.
+ */
+@Serializable
+data class RideRow(
+    @SerialName("local_date") val localDate: String,
+    @SerialName("ride_from") val rideFrom: String? = null,
+    @SerialName("ride_to") val rideTo: String? = null,
+    @SerialName("ride_minutes") val rideMinutes: Int? = null,
+    @SerialName("ride_code") val rideCode: String? = null,
+    val verdict: String? = null,
+    @SerialName("feels_max") val feelsMax: Int? = null,
+    @SerialName("wind_kmh") val windKmh: Int? = null,
+    @SerialName("gust_kmh") val gustKmh: Int? = null,
+    @SerialName("wind_dir") val windDir: String? = null,
+    @SerialName("uv_max") val uvMax: Int? = null,
+    @SerialName("rain_pct") val rainPct: Int? = null,
+    @SerialName("uv_from") val uvFrom: String? = null,
+    @SerialName("uv_to") val uvTo: String? = null,
+    @SerialName("uv_peak") val uvPeak: Int? = null,
+    @SerialName("rain_from") val rainFrom: String? = null,
+    @SerialName("rain_to") val rainTo: String? = null,
+    @SerialName("rain_peak") val rainPeak: Int? = null,
+    @SerialName("fetched_at") val fetchedAt: String,
 )
 
 /**

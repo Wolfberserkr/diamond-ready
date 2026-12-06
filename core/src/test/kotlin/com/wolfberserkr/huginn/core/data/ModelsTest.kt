@@ -134,6 +134,28 @@ class ModelsTest {
         assertEquals(PlanRow("2026-12-08", null, null, null), row)
     }
 
+    @Test fun rideRowDecodesTableRow() {
+        val row = HuginnJson.decodeFromString(
+            RideRow.serializer(),
+            """{"user_id":"u","local_date":"2026-12-07","ride_from":"2026-12-07T11:00:00+00:00","ride_to":"2026-12-07T12:30:00+00:00",
+               "ride_minutes":90,"ride_code":"E1","verdict":"good","feels_max":29,"wind_kmh":24,"gust_kmh":36,"wind_dir":"E","uv_max":3,
+               "rain_pct":0,"uv_from":"2026-12-07T14:00:00+00:00","uv_to":"2026-12-07T19:00:00+00:00","uv_peak":11,
+               "rain_from":null,"rain_to":null,"rain_peak":null,"fetched_at":"2026-12-07T13:07:00+00:00","updated_at":"2026-12-07T13:07:01+00:00"}""",
+        )
+        assertEquals(
+            RideRow(
+                localDate = "2026-12-07", rideFrom = "2026-12-07T11:00:00+00:00", rideTo = "2026-12-07T12:30:00+00:00", rideMinutes = 90,
+                rideCode = "E1", verdict = "good", feelsMax = 29, windKmh = 24, gustKmh = 36, windDir = "E", uvMax = 3, rainPct = 0,
+                uvFrom = "2026-12-07T14:00:00+00:00", uvTo = "2026-12-07T19:00:00+00:00", uvPeak = 11, fetchedAt = "2026-12-07T13:07:00+00:00",
+            ),
+            row,
+        )
+        val empty = HuginnJson.decodeFromString(RideRow.serializer(), """{"local_date":"2026-12-07","fetched_at":"2026-12-07T13:07:00+00:00"}""")
+        assertNull(empty.rideFrom)
+        assertNull(empty.verdict)
+        assertNull(HuginnJson.decodeFromString(Snapshot.serializer(), """{"today":null,"stats":[],"history":[],"fetchedAt":5}""").ride)
+    }
+
     @Test fun shiftRowDecodesTableRow() {
         val row = HuginnJson.decodeFromString(ShiftRow.serializer(), """{"starts_at":"2026-12-08T01:00:00+00:00","ends_at":"2026-12-08T09:00:00+00:00","kind":"Night"}""")
         assertEquals(ShiftRow("2026-12-08T01:00:00+00:00", "2026-12-08T09:00:00+00:00", "Night"), row)

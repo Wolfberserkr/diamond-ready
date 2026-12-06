@@ -253,4 +253,14 @@ class RepositoryTest {
         assertEquals(plans, repo.snapshot.value!!.plans)
         assertEquals(shifts, repo.snapshot.value!!.shifts)
     }
+
+    @Test fun failedRideReadKeepsPrevious() = runTest {
+        val rides = listOf(RideRow(localDate = "2026-12-07", fetchedAt = "2026-12-07T13:07:00Z"))
+        var next: List<RideRow>? = rides
+        val repo = Repository(FakeApi { snap().copy(ride = next) }, MemStore()) { 0L }
+        repo.refresh()
+        next = null
+        repo.refresh()
+        assertEquals(rides, repo.snapshot.value!!.ride)
+    }
 }
