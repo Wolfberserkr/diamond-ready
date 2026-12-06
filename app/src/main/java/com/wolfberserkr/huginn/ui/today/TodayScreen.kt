@@ -1,5 +1,12 @@
 package com.wolfberserkr.huginn.ui.today
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import com.wolfberserkr.huginn.core.a11y.checkState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -228,19 +235,24 @@ private fun ChecklistRow(item: ChecklistItem, pending: Boolean, onTick: (String)
     val boxColor by animateColorAsState(if (item.done) Amber else Color(0xFF2A2A2A), tween(Motion.POP_MS), label = "box")
     val tickAlpha by animateFloatAsState(if (item.done) 1f else 0f, tween(Motion.POP_MS), label = "tick")
     val labelColor by animateColorAsState(if (item.done) Muted else OnDark, tween(Motion.POP_MS), label = "label")
+    val action = if (weigh) "Enter weight" else if (item.done) "Mark not done" else "Mark done"
+    val tick = {
+        // The tick goes out at once; haptics and animation are cosmetic.
+        haptic.performHapticFeedback(if (item.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+        onTick(item.id)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .then(
-                if (clickable) {
-                    Modifier.clickable {
-                        // The tick goes out at once; haptics and animation are cosmetic.
-                        haptic.performHapticFeedback(if (item.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                        onTick(item.id)
-                    }
-                } else Modifier,
-            )
+            // One spoken row: the label, its state and what a tap does (the tick mark and pop are visual only).
+            .clearAndSetSemantics {
+                contentDescription = item.label + if (item.auto) ", automatic" else ""
+                stateDescription = checkState(item.done, pending)
+                role = if (weigh) Role.Button else Role.Checkbox
+                if (clickable) onClick(label = action) { tick(); true }
+            }
+            .then(if (clickable) Modifier.clickable(onClickLabel = action) { tick() } else Modifier)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

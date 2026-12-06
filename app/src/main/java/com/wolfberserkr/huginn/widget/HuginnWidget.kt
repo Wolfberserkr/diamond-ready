@@ -32,6 +32,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -42,6 +44,7 @@ import com.wolfberserkr.huginn.core.data.ChecklistItem
 import com.wolfberserkr.huginn.core.widget.WidgetContent
 import com.wolfberserkr.huginn.core.widget.WidgetSize
 import com.wolfberserkr.huginn.core.widget.sizeFor
+import com.wolfberserkr.huginn.core.widget.spoken
 import com.wolfberserkr.huginn.core.widget.widgetContent
 import com.wolfberserkr.huginn.ui.theme.Amber
 import com.wolfberserkr.huginn.ui.theme.Black
@@ -74,7 +77,8 @@ class HuginnWidget : GlanceAppWidget() {
 private fun WidgetBody(c: WidgetContent, size: WidgetSize) {
     val open: Action = actionStartActivity<MainActivity>()
     Column(
-        modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(8.dp).clickable(open),
+        modifier = GlanceModifier.fillMaxSize().background(cp(Black)).padding(8.dp).clickable(open)
+            .semantics { contentDescription = c.spoken() },
         verticalAlignment = if (size == WidgetSize.LARGE) Alignment.Vertical.Top else Alignment.Vertical.CenterVertically,
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
     ) {
@@ -150,7 +154,8 @@ private fun ChecklistRow(item: ChecklistItem) {
         actionStartActivity<MainActivity>()
     }
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp).clickable(action),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp).clickable(action)
+            .semantics { contentDescription = if (tickable) "Tick off ${item.label}" else "${item.label}, opens Huginn" },
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         // An empty box drawn from two squares, so it never depends on a font having a checkbox glyph.

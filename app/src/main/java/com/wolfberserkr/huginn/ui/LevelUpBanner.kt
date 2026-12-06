@@ -1,5 +1,8 @@
 package com.wolfberserkr.huginn.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -119,7 +122,9 @@ fun LevelUpBanner(up: LevelUp?, onDismiss: (LevelUp) -> Unit, modifier: Modifier
                 .height(IntrinsicSize.Min)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xFF1A1A1A))
-                .clickable { up?.let(onDismiss) },
+                // Announced when it slides in, without interrupting what TalkBack is reading.
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .clickable(onClickLabel = "Dismiss") { up?.let(onDismiss) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(2.dp).fillMaxHeight().background(Amber))

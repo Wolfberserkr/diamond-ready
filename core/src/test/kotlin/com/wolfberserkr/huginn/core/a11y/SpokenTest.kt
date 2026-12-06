@@ -48,6 +48,15 @@ class SpokenTest {
         assertEquals("saving", checkState(done = false, pending = true))
     }
 
+    @Test fun shiftWidget() {
+        assertEquals("Next shift in 3 hours 20 minutes. Night, 21:00 to 05:00. Opens Huginn.",
+            shiftSpoken("Next shift in 3h 20m", "Night \u00b7 21:00\u201305:00"))
+        assertEquals("On shift, ends in 1 hour 1 minute. 06:00 to 14:00. Opens Huginn.",
+            shiftSpoken("On shift \u00b7 ends in 1h 1m", "06:00\u201314:00"))
+        assertEquals("Next shift in 45 minutes. Opens Huginn.", shiftSpoken("Next shift in 45m", ""))
+        assertEquals("No shifts in the next 2 weeks. Opens Huginn.", shiftSpoken("No shifts in the next 2 weeks", ""))
+    }
+
     @Test fun noEmoji() {
         listOf(
             dialSpoken(Readiness(72, "ready", calibrating = true)), statSpoken(str), hexagonSpoken(listOf(str, end)),

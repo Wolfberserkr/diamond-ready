@@ -62,3 +62,16 @@ fun checkState(done: Boolean, pending: Boolean): String = when {
     done -> "done"
     else -> "not done"
 }
+
+private fun unit(n: String, one: String) = "$n " + if (n == "1") one else "${one}s"
+
+/** A shift widget line in words: "3h 20m" -> "3 hours 20 minutes", " · " -> ", ", "21:00–05:00" -> "21:00 to 05:00". */
+private fun spokenLine(line: String): String = line
+    .replace(Regex("""(\d+)h\b""")) { unit(it.groupValues[1], "hour") }
+    .replace(Regex("""(\d+)m\b""")) { unit(it.groupValues[1], "minute") }
+    .replace(" · ", ", ")
+    .replace("–", " to ")
+
+/** The next-shift widget's two lines as one sentence, ending with what a tap does. */
+fun shiftSpoken(first: String, second: String): String =
+    listOf(first, second).filter { it.isNotBlank() }.joinToString("") { spokenLine(it) + ". " } + "Opens Huginn."

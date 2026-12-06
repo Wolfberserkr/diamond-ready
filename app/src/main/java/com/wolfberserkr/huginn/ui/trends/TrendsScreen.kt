@@ -1,5 +1,9 @@
 package com.wolfberserkr.huginn.ui.trends
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -127,19 +131,19 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
                 )
             }
             // Keys carry the range so a range switch replays the draw-in.
-            item(key = "readiness-$range") { ReadinessChart(points, range.showRings, scrub) }
+            item(key = "readiness-$range") { ReadinessChart(points, range, scrub) }
             item(key = "hit") { Text(hit, style = MaterialTheme.typography.bodyLarge) }
             item(key = "drivers") { Drivers(drivers) }
-            item(key = "hrv-$range") { Sparkline("HRV", points.map { it.hrv }, "%.0f", scrub) }
-            item(key = "sleep-$range") { Sparkline("SLEEP (h)", points.map { it.sleepH }, "%.1f", scrub) }
-            item(key = "rhr-$range") { Sparkline("RESTING HR", points.map { it.rhr }, "%.0f", scrub) }
-            item(key = "bb-$range") { Sparkline("BODY BATTERY", points.map { it.bodyBattery }, "%.0f", scrub) }
+            item(key = "hrv-$range") { Sparkline("HRV", "HRV", range, points.map { it.hrv }, "%.0f", scrub) }
+            item(key = "sleep-$range") { Sparkline("SLEEP (h)", "Sleep in hours", range, points.map { it.sleepH }, "%.1f", scrub) }
+            item(key = "rhr-$range") { Sparkline("RESTING HR", "Resting heart rate", range, points.map { it.rhr }, "%.0f", scrub) }
+            item(key = "bb-$range") { Sparkline("BODY BATTERY", "Body Battery", range, points.map { it.bodyBattery }, "%.0f", scrub) }
             item(key = "weight-$range") {
-                Sparkline("WEIGHT (kg)", points.map { it.weightKg }, "%.1f", scrub, connected = true, empty = "No weigh-ins in this range")
+                Sparkline("WEIGHT (kg)", "Weight in kilos", range, points.map { it.weightKg }, "%.1f", scrub, connected = true, empty = "No weigh-ins in this range")
             }
             item(key = "fat-$range") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Sparkline("BODY FAT (%)", points.map { it.bodyFatPct }, "%.1f", scrub, connected = true, empty = "No body-fat readings in this range")
+                    Sparkline("BODY FAT (%)", "Body fat percent", range, points.map { it.bodyFatPct }, "%.1f", scrub, connected = true, empty = "No body-fat readings in this range")
                     if (bodyFatAllowed == false) {
                         OutlinedButton(onClick = { scope.launch { permissionLauncher.launch(AppGraph.weightSync.permissionsToRequest()) } }) {
                             Text("Allow body fat")
@@ -157,7 +161,7 @@ fun TrendsScreen(vm: SnapshotViewModel = viewModel()) {
 private fun RangeSwitch(selected: TrendRange, onSelect: (TrendRange) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TrendRange.entries.forEach { r ->
-            TextButton(onClick = { onSelect(r) }) {
+            TextButton(onClick = { onSelect(r) }, modifier = Modifier.semantics { role = Role.Tab; this.selected = r == selected }) {
                 Text(r.label, style = MaterialTheme.typography.titleMedium, color = if (r == selected) Amber else Muted)
             }
         }
