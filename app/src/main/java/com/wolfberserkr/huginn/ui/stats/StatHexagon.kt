@@ -1,5 +1,7 @@
 package com.wolfberserkr.huginn.ui.stats
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -35,7 +37,7 @@ import kotlin.math.sqrt
  * the amber shape grows from the centre on open and glides to new values after a refresh.
  */
 @Composable
-fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier, onAxis: (Int) -> Unit = {}) {
+fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier, description: String = "", onAxis: (Int) -> Unit = {}) {
     val entrance by rememberEntrance()
     val values = hex.axes.map { animatedValue(it.value / hex.scaleMax) }
     val measurer = rememberTextMeasurer()
@@ -43,7 +45,8 @@ fun StatHexagon(hex: Hexagon, modifier: Modifier = Modifier, onAxis: (Int) -> Un
     val n = hex.axes.size
     val tap by rememberUpdatedState(onAxis)
     Box(
-        modifier.fillMaxWidth().height(240.dp).pointerInput(n) {
+        // One spoken summary; the stat cards below are the screen-reader way into each stat.
+        modifier.fillMaxWidth().height(240.dp).clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }.pointerInput(n) {
             // The nearest corner by angle from the centre: axis 0 points up, then clockwise every 60°. Only taps on the
             // shape or its labels count: not the centre (no clear direction) and not the empty space beside it.
             detectTapGestures { p ->

@@ -1,5 +1,8 @@
 package com.wolfberserkr.huginn.widget
 
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import com.wolfberserkr.huginn.core.a11y.shiftSpoken
 import android.content.Context
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -52,7 +55,8 @@ class ShiftWidget : GlanceAppWidget() {
             val wide = LocalSize.current.width >= 250.dp
             Column(
                 modifier = GlanceModifier.fillMaxSize().background(ColorProvider(Black)).padding(horizontal = 10.dp, vertical = 6.dp)
-                    .clickable(actionStartActivity<MainActivity>()),
+                    .clickable(actionStartActivity<MainActivity>())
+                    .semantics { contentDescription = shiftSpoken(first, second) },
                 verticalAlignment = Alignment.Vertical.CenterVertically,
                 horizontalAlignment = Alignment.Horizontal.Start,
             ) {

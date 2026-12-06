@@ -1,5 +1,8 @@
 package com.wolfberserkr.huginn.ui.today
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.wolfberserkr.huginn.core.a11y.dialSpoken
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +34,8 @@ fun ReadinessDial(readiness: Readiness, modifier: Modifier = Modifier) {
     val bandColor = band.color()
     val entrance by rememberEntrance()
     val shown = animatedValue(readiness.score.coerceIn(0, 100).toFloat()) * entrance
-    Box(modifier = modifier.size(200.dp), contentAlignment = Alignment.Center) {
+    // TalkBack reads the final score once, never the count-up.
+    Box(modifier = modifier.size(200.dp).clearAndSetSemantics { contentDescription = dialSpoken(readiness) }, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(200.dp)) {
             val stroke = 14.dp.toPx()
             val inset = stroke / 2

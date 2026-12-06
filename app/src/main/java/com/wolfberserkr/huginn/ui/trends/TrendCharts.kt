@@ -1,5 +1,10 @@
 package com.wolfberserkr.huginn.ui.trends
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.wolfberserkr.huginn.core.a11y.readinessChartSpoken
+import com.wolfberserkr.huginn.core.a11y.seriesSpoken
+import com.wolfberserkr.huginn.core.ui.TrendRange
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -106,13 +111,16 @@ private val READINESS_PAD = 6.dp
 private val SPARK_PAD = 4.dp
 
 @Composable
-fun ReadinessChart(points: List<TrendPoint>, showRings: Boolean, scrub: Scrub) {
+fun ReadinessChart(points: List<TrendPoint>, range: TrendRange, scrub: Scrub) {
+    val showRings = range.showRings
     val latest = points.lastOrNull { it.readiness != null }?.readiness
     val reveal by rememberEntrance()
     // Rings fade in over the last 30% of the line's draw-in.
     val ringAlpha = ((reveal - 0.7f) / 0.3f).coerceIn(0f, 1f)
     val n = points.size
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // The chart is drawn and scrubbed by long-press and drag; TalkBack gets one summary of the range instead.
+    val spoken = readinessChartSpoken(range, points.map { it.readiness })
+    Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("READINESS", style = MaterialTheme.typography.titleMedium, color = Muted, modifier = Modifier.weight(1f))
             latest?.let { Text(it.toString(), style = MaterialTheme.typography.headlineMedium, color = Band.forScore(it).color()) }
@@ -159,11 +167,21 @@ fun ReadinessChart(points: List<TrendPoint>, showRings: Boolean, scrub: Scrub) {
  * [empty] replaces the chart when nothing is in range (null keeps an empty chart, as for daily metrics).
  */
 @Composable
-fun Sparkline(title: String, values: List<Double?>, fmt: String, scrub: Scrub, connected: Boolean = false, empty: String? = null) {
+fun Sparkline(
+    title: String,
+    spokenTitle: String,
+    range: TrendRange,
+    values: List<Double?>,
+    fmt: String,
+    scrub: Scrub,
+    connected: Boolean = false,
+    empty: String? = null,
+) {
     val latest = values.lastOrNull { it != null }
     val reveal by rememberEntrance()
     val n = values.size
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val spoken = seriesSpoken(spokenTitle, range, values, fmt, empty.orEmpty())
+    Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Muted, modifier = Modifier.weight(1f))
             Text(latest?.let { fmt.format(it) } ?: "-", style = MaterialTheme.typography.headlineMedium)

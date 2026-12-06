@@ -1,5 +1,13 @@
 package com.wolfberserkr.huginn.ui.stats
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import com.wolfberserkr.huginn.core.a11y.hexagonSpoken
+import com.wolfberserkr.huginn.core.a11y.overallSpoken
+import com.wolfberserkr.huginn.core.a11y.statSpoken
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,12 +99,23 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
                     )
                 }
             }
-            hex?.let { item(key = "hex") { StatHexagon(it) { i -> cards.getOrNull(i)?.let { c -> open = c.key } } } }
+            hex?.let { item(key = "hex") { StatHexagon(it, description = hexagonSpoken(cards)) { i -> cards.getOrNull(i)?.let { c -> open = c.key } } } }
             total?.let { item(key = "overall") { OverallCard(it) } }
             // Bars fill top to bottom, overall first.
             val first = if (total != null) 1 else 0
             itemsIndexed(cards, key = { _, c -> c.key }) { i, c ->
-                StatCardView(c, (first + i) * Motion.BAR_STAGGER_MS, Modifier.clickable(onClickLabel = "Details") { open = c.key })
+                StatCardView(
+                    c,
+                    (first + i) * Motion.BAR_STAGGER_MS,
+                    // One spoken sentence with final values (the bars and numbers animate), and the Details action.
+                    Modifier
+                        .clearAndSetSemantics {
+                            contentDescription = statSpoken(c)
+                            role = Role.Button
+                            onClick(label = "Details") { open = c.key; true }
+                        }
+                        .clickable(onClickLabel = "Details") { open = c.key },
+                )
             }
             if (cards.isNotEmpty()) {
                 item(key = "hint") {
@@ -111,7 +130,11 @@ fun StatsScreen(vm: SnapshotViewModel = viewModel()) {
 @Composable
 private fun OverallCard(card: StatCard) {
     val fill = rememberFill(card.progress, 0)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = overallSpoken(card) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Text(card.label, style = MaterialTheme.typography.titleMedium, color = Muted)
         Text(countText(animatedValue(card.level.toFloat(), Motion.BAR_MS) * fill.entrance), style = MaterialTheme.typography.displayLarge)
         XpBar(fill.progress)

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.updateAll
 import com.wolfberserkr.huginn.AppGraph
 import kotlinx.coroutines.CancellationException
 
@@ -30,6 +29,6 @@ class TickActionCallback : ActionCallback {
                 throw c
             }
         }
-        HuginnWidget().updateAll(context)
+        updateWidgets(context)
     }
 }
