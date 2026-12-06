@@ -44,12 +44,22 @@ fun hexagonSpoken(cards: List<StatCard>): String =
 
 private fun rangeSpoken(range: TrendRange) = "last ${range.days} days"
 
-/** A sparkline: "HRV, last 30 days: latest 58, lowest 49, highest 66", or the chart's [empty] text. Nulls are gaps. */
-fun seriesSpoken(label: String, range: TrendRange, values: List<Double?>, fmt: String, empty: String): String {
+/**
+ * A sparkline: "HRV, last 30 days: latest 58, lowest 49, highest 66", or the chart's [empty] text. Nulls are gaps.
+ * Numbers use [locale], the same default locale the chart formats its own number with, so "7,5" reads as shown.
+ */
+fun seriesSpoken(
+    label: String,
+    range: TrendRange,
+    values: List<Double?>,
+    fmt: String,
+    empty: String,
+    locale: Locale = Locale.getDefault(),
+): String {
     val v = values.filterNotNull()
     val head = "$label, ${rangeSpoken(range)}: "
     if (v.isEmpty()) return head + empty.ifBlank { "no data" }
-    fun f(x: Double) = String.format(Locale.ROOT, fmt, x)
+    fun f(x: Double) = String.format(locale, fmt, x)
     return head + "latest ${f(v.last())}, lowest ${f(v.min())}, highest ${f(v.max())}"
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import com.wolfberserkr.huginn.core.data.SessionState
 import com.wolfberserkr.huginn.core.ui.EXTRA_TAB
 import com.wolfberserkr.huginn.core.ui.tabForExtra
+import com.wolfberserkr.huginn.core.ui.tabForLaunch
 import com.wolfberserkr.huginn.ui.AppNav
 import com.wolfberserkr.huginn.ui.login.LoginScreen
 import com.wolfberserkr.huginn.ui.theme.Black
@@ -37,7 +38,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only on a fresh start: after a rotation the saved tab wins over the launch intent.
-        if (savedInstanceState == null) tabRequest.value = tabForExtra(intent?.getStringExtra(EXTRA_TAB))
+        if (savedInstanceState == null) {
+            val fromHistory = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+            tabRequest.value = tabForLaunch(intent?.getStringExtra(EXTRA_TAB), fromHistory)
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

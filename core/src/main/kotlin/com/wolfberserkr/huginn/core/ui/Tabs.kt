@@ -9,3 +9,6 @@ fun tabForExtra(value: String?): Int? = when (value) {
     TAB_STATS -> 1
     else -> null
 }
+
+/** The tab a launch intent asks for. A relaunch from Recents replays the original intent: ignore its old widget tap. */
+fun tabForLaunch(value: String?, fromHistory: Boolean): Int? = if (fromHistory) null else tabForExtra(value)

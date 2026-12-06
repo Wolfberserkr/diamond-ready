@@ -31,7 +31,8 @@ private val TABS = listOf("Today", "Stats", "Trends")
 
 @Composable
 fun AppNav(tabRequest: Int? = null, onTabShown: () -> Unit = {}, levelUps: LevelUpViewModel = viewModel()) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    // Start on a requested tab (a cold start from the stats widget) so Today never flashes first.
+    var selected by rememberSaveable { mutableIntStateOf(tabRequest ?: 0) }
     // A widget asked for a tab (the stats widget opens Stats): select it once, then clear the request.
     LaunchedEffect(tabRequest) {
         tabRequest?.let {

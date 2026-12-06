@@ -3,6 +3,7 @@ package com.wolfberserkr.huginn.core.widget
 import com.wolfberserkr.huginn.core.Band
 import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
+import com.wolfberserkr.huginn.core.sleep.isEmoji
 import com.wolfberserkr.huginn.core.ui.statCards
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +47,11 @@ class StatsWidgetContentTest {
             assertFalse(c.hasData)
             assertEquals("Huginn stats. No data yet", c.description)
         }
+    }
+
+    @Test fun huginnWidgetSpokenHasNoEmoji() {
+        val t = WidgetContent(72, Band.READY, 65, 14, emptyList(), true, signedOut = false, hasData = true).spoken()
+        assertFalse(t.codePoints().anyMatch(::isEmoji), t)
     }
 
     @Test fun wideFrom250() {

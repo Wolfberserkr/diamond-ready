@@ -11,4 +11,10 @@ class TabsTest {
         assertNull(tabForExtra(null)) // a normal launch keeps Today
         assertNull(tabForExtra("nonsense"))
     }
+
+    @Test fun aRelaunchFromRecentsIgnoresTheOldWidgetTap() {
+        assertEquals(1, tabForLaunch(TAB_STATS, fromHistory = false))
+        assertNull(tabForLaunch(TAB_STATS, fromHistory = true))
+        assertNull(tabForLaunch(null, fromHistory = false))
+    }
 }
