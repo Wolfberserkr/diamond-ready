@@ -46,7 +46,7 @@ fun WidgetContent.spoken(): String = when {
     signedOut -> SIGN_IN
     !hasData -> NO_DATA
     else -> buildString {
-        append(score?.let { s -> "Readiness $s" + (band?.let { ", ${it.wire}" } ?: "") } ?: "Readiness waiting for sleep data")
+        append(score?.let { s -> "Readiness $s" + (band?.let { ", ${it.wire}" } ?: "") } ?: ("Readiness waiting for sleep data" + (expected?.let { ", expected $it" } ?: "")))
         append(". ")
         forecast?.let { append("Tomorrow $it. ") }
         level?.let { append("Level $it. ") }
