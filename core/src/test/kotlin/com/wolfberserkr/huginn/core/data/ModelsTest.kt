@@ -126,6 +126,14 @@ class ModelsTest {
         assertNull(row.caffeineBy)
     }
 
+    @Test fun planRowDecodesNullTimes() {
+        val row = HuginnJson.decodeFromString(
+            PlanRow.serializer(),
+            """{"local_date":"2026-12-08","wake_at":null,"bed_at":null}""",
+        )
+        assertEquals(PlanRow("2026-12-08", null, null, null), row)
+    }
+
     @Test fun shiftRowDecodesTableRow() {
         val row = HuginnJson.decodeFromString(ShiftRow.serializer(), """{"starts_at":"2026-12-08T01:00:00+00:00","ends_at":"2026-12-08T09:00:00+00:00","kind":"Night"}""")
         assertEquals(ShiftRow("2026-12-08T01:00:00+00:00", "2026-12-08T09:00:00+00:00", "Night"), row)

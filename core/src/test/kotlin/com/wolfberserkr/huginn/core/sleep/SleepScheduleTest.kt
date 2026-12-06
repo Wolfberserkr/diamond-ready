@@ -141,7 +141,22 @@ class SleepScheduleTest {
     @Test fun windDownUnderWayKeepsWindDown() = assertEquals(setOf(SleepMode.SLEEP), idle("2026-12-08T05:30"))
 
     @Test fun switchOffOrSkipMakesModeIdle() {
-        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T07:00", SleepPrefs(dnd = false)))
+        assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T07:00", SleepPrefs(dnd = false, grayscale = false)))
         assertEquals(setOf(SleepMode.WINDDOWN, SleepMode.SLEEP), idle("2026-12-08T05:30", skipped = setOf("2026-12-08")))
+    }
+
+    @Test fun grayscaleLastsThroughSleepWithoutDnd() {
+        // With Do Not Disturb off, the wind-down mode carries grayscale until wake.
+        assertEquals(
+            listOf(
+                Triple(COUNTDOWN, "2026-12-08T05:15", "countdown:2026-12-08"),
+                Triple(WINDDOWN_ON, "2026-12-08T05:15", "winddown:2026-12-08"),
+                Triple(WINDDOWN_OFF, "2026-12-08T11:00", "winddown:2026-12-08"),
+            ),
+            alarms("2026-12-07T14:00", SleepPrefs(dnd = false)).brief().filter { "nap" !in it.third },
+        )
+        assertEquals(setOf(SleepMode.SLEEP), idle("2026-12-08T07:00", SleepPrefs(dnd = false)))
+        // With Do Not Disturb on, wind-down still ends at lights out (the sleep mode carries grayscale).
+        assertEquals(setOf(SleepMode.WINDDOWN), idle("2026-12-08T07:00"))
     }
 }

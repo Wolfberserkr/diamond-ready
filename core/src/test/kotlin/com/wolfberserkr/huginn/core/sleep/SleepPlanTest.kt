@@ -136,6 +136,25 @@ class SleepPlanTest {
         }
         texts.forEach { t -> assertFalse(t.codePoints().anyMatch(::isEmoji), "emoji in: $t") }
     }
+
+    // ---- Minor fixes ----
+    @Test fun defaultShiftLabelIsNotDoubled() {
+        val now = at("2026-12-07T14:00")
+        for (kind in listOf("Shift", "", "  ")) {
+            val c = card("2026-12-07T14:00", snap(shifts = listOf(night.copy(kind = kind))))!!
+            assertEquals("Shift 21:00–05:00", c.heading)
+            assertEquals("21:00–05:00", shiftWidgetText(nextShift(listOf(night.copy(kind = kind)), now), now, zone).second)
+        }
+        val named = listOf(night.copy(kind = "Night shift"))
+        assertEquals("Night shift 21:00–05:00", card("2026-12-07T14:00", snap(shifts = named))!!.heading)
+        assertEquals("Night · 21:00–05:00", shiftWidgetText(nextShift(named, now), now, zone).second)
+    }
+
+    @Test fun planWithoutWakeOrBedIsSkipped() {
+        val now = at("2026-12-07T14:00")
+        assertEquals("2026-12-08", nextSleep(listOf(mon.copy(wakeAt = null), tue), now)?.date)
+        assertEquals("2026-12-08", nextSleep(listOf(mon.copy(bedAt = null), tue), now)?.date)
+    }
 }
 
 /** Pictographs and dingbats: the emoji blocks, plus variation selector 16. */

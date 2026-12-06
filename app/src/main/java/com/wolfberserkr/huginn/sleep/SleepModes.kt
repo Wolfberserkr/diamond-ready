@@ -16,7 +16,8 @@ import com.wolfberserkr.huginn.MainActivity
 /**
  * Huginn's two app-owned Android modes. They leave the owner's own Do Not Disturb settings alone and appear by name
  * in Android's modes list.
- * - [WINDDOWN] (Android 15+ only): no notification filtering, grayscale screen.
+ * - [WINDDOWN] (Android 15+ only): no notification filtering, grayscale screen; it lasts through the sleep when
+ *   Do Not Disturb is switched off in Sleep options.
  * - [SLEEP] (Android 10+): Do Not Disturb where alarms always ring and starred contacts and repeat callers come
  *   through; on Android 15+ also grayscale (if the owner wants it) and dark theme.
  * Both need Do Not Disturb access; without it every call here does nothing.
@@ -29,16 +30,18 @@ class SleepModes(context: Context, private val store: SleepPrefsStore) {
     val grayscaleSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
     fun hasAccess(): Boolean = supported && nm.isNotificationPolicyAccessGranted
 
-    /** Switches [mode] on or off, creating (or refreshing) its rule first. */
-    suspend fun set(mode: String, on: Boolean, grayscale: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !nm.isNotificationPolicyAccessGranted) return
-        if (mode == WINDDOWN && !grayscaleSupported) return
-        try {
-            val id = ensureRule(mode, grayscale) ?: return
+    /** Switches [mode] on or off, creating (or refreshing) its rule first. False when nothing was switched. */
+    suspend fun set(mode: String, on: Boolean, grayscale: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !nm.isNotificationPolicyAccessGranted) return false
+        if (mode == WINDDOWN && !grayscaleSupported) return false
+        return try {
+            val id = ensureRule(mode, grayscale) ?: return false
             nm.setAutomaticZenRuleState(id, Condition(conditionId(mode), label(mode), if (on) Condition.STATE_TRUE else Condition.STATE_FALSE))
+            true
         } catch (e: Exception) {
             // A device that refuses a rule shape must not crash the alarm receiver; the next reschedule tries again.
             Log.w("SleepModes", "could not switch $mode", e)
+            false
         }
     }
 

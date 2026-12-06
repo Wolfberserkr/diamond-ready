@@ -66,7 +66,7 @@ class HuginnApp : Application() {
                 SleepScheduler.reschedule(this@HuginnApp)
             }
         }
-        // At start, from the cached plan (also covers an app update, which clears exact alarms).
+        // At start, from the cached plan: restores alarms lost to a force stop or a revoked exact-alarm permission.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { SleepScheduler.reschedule(this@HuginnApp) }
         // Sign-out (or a fresh sign-in) flips the widget between "Sign in to Huginn" and the snapshot.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

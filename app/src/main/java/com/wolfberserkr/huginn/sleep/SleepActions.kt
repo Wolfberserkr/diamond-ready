@@ -39,11 +39,13 @@ object SleepActions {
         val store = SleepPrefsStore(ctx)
         val modes = SleepModes(ctx, store)
         val grayscale = store.prefs().grayscale
+        // A period counts as started only when its notification or mode actually came on, so a later reschedule
+        // (after access is granted, say) can still start it.
         when (action) {
-            SleepAction.COUNTDOWN -> { store.markStarted(key); postCountdown(ctx) }
-            SleepAction.WINDDOWN_ON -> { store.markStarted(key); modes.set(SleepModes.WINDDOWN, true, grayscale) }
+            SleepAction.COUNTDOWN -> if (postCountdown(ctx)) store.markStarted(key)
+            SleepAction.WINDDOWN_ON -> if (modes.set(SleepModes.WINDDOWN, true, grayscale)) store.markStarted(key)
             SleepAction.WINDDOWN_OFF -> modes.set(SleepModes.WINDDOWN, false, grayscale)
-            SleepAction.SLEEP_ON -> { store.markStarted(key); modes.set(SleepModes.SLEEP, true, grayscale) }
+            SleepAction.SLEEP_ON -> if (modes.set(SleepModes.SLEEP, true, grayscale)) store.markStarted(key)
             SleepAction.SLEEP_OFF -> modes.set(SleepModes.SLEEP, false, grayscale)
         }
     }
@@ -56,13 +58,14 @@ object SleepActions {
         SleepScheduler.reschedule(ctx)
     }
 
-    private suspend fun postCountdown(ctx: Context) {
+    /** True when the countdown was posted. */
+    private suspend fun postCountdown(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
         val now = Instant.now()
-        val sleep = nextSleep(AppGraph.repository.loadCached()?.plans.orEmpty(), now) ?: return
-        if (!sleep.bed.isAfter(now)) return
+        val sleep = nextSleep(AppGraph.repository.loadCached()?.plans.orEmpty(), now) ?: return false
+        if (!sleep.bed.isAfter(now)) return false
         val zone = ZoneId.systemDefault()
         ensureChannel(ctx)
         val open = PendingIntent.getActivity(
@@ -89,10 +92,11 @@ object SleepActions {
             .setContentIntent(open)
             .addAction(0, "Not tonight", skip)
             .build()
-        try {
+        return try {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, n)
+            true
         } catch (e: SecurityException) {
-            // Permission revoked between the check and the post.
+            false // permission revoked between the check and the post
         }
     }
 

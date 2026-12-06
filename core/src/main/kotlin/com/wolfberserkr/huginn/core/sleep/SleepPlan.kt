@@ -65,6 +65,10 @@ private fun alarmAt(t: Instant, now: Instant, zone: ZoneId): LocalTime? =
 
 private fun shiftSpan(s: Shift, zone: ZoneId) = "${s.start.hm(zone)}–${s.end.hm(zone)}"
 
+/** The roster label without a trailing "shift" ("Night shift" → "Night"); null when nothing is left (Jarvis's default "Shift"). */
+private fun shiftName(kind: String): String? =
+    kind.trim().replace(Regex("\\s*shift$", RegexOption.IGNORE_CASE), "").trim().ifEmpty { null }
+
 /**
  * The Today card: the shift before the next sleep (if any), then the nap, last caffeine and lights out, each shown
  * only while it is still ahead (lights out stays until wake). Null when there is no plan to show.
@@ -84,7 +88,7 @@ fun planCard(snapshot: Snapshot, now: Instant, zone: ZoneId): PlanCard? {
             add(PlanLine("Lights out", "${sleep.bed.hm(zone)} · wake ${sleep.wake.hm(zone)}", alarmAt(sleep.wake, now, zone)))
         }
     }
-    return PlanCard(shift?.let { "${it.kind} shift ${shiftSpan(it, zone)}" }, lines)
+    return PlanCard(shift?.let { (shiftName(it.kind)?.let { n -> "$n shift" } ?: "Shift") + " " + shiftSpan(it, zone) }, lines)
 }
 
 fun countdownTitle(s: Sleep, zone: ZoneId): String = "Lights out at ${s.bed.hm(zone)} · wake ${s.wake.hm(zone)}"
@@ -101,7 +105,7 @@ private fun span(d: Duration): String {
 /** The next-shift widget's two lines. */
 fun shiftWidgetText(shift: Shift?, now: Instant, zone: ZoneId): Pair<String, String> {
     if (shift == null) return "No shifts in the next 2 weeks" to ""
-    val detail = "${shift.kind} · ${shiftSpan(shift, zone)}"
+    val detail = shiftName(shift.kind)?.let { "$it · ${shiftSpan(shift, zone)}" } ?: shiftSpan(shift, zone)
     val first = when {
         !shift.start.isAfter(now) -> "On shift · ends in ${span(Duration.between(now, shift.end))}"
         Duration.between(now, shift.start) <= ALARM_HORIZON -> "Next shift in ${span(Duration.between(now, shift.start))}"

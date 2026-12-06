@@ -36,7 +36,8 @@ fun sleepAlarms(plans: List<PlanRow>, now: Instant, prefs: SleepPrefs, skipped: 
     val periods = buildList {
         nextSleep(plans, now)?.let { s ->
             if (prefs.countdown) add(Period("countdown", s.date, s.windDown, s.bed, SleepAction.COUNTDOWN, null, ID_BASE + 1, 0))
-            if (prefs.grayscale) add(Period("winddown", s.date, s.windDown, s.bed, SleepAction.WINDDOWN_ON, SleepAction.WINDDOWN_OFF, ID_BASE + 2, ID_BASE + 3))
+            // With Do Not Disturb off, the wind-down mode carries grayscale through the sleep too.
+            if (prefs.grayscale) add(Period("winddown", s.date, s.windDown, windDownEnd(s, prefs), SleepAction.WINDDOWN_ON, SleepAction.WINDDOWN_OFF, ID_BASE + 2, ID_BASE + 3))
             if (prefs.dnd) add(Period("sleep", s.date, s.bed, s.wake, SleepAction.SLEEP_ON, SleepAction.SLEEP_OFF, ID_BASE + 4, ID_BASE + 5))
         }
         if (prefs.dnd) nextNap(plans, now)?.let { n ->
@@ -61,6 +62,9 @@ fun sleepAlarms(plans: List<PlanRow>, now: Instant, prefs: SleepPrefs, skipped: 
     return out.sortedWith(compareBy<SleepAlarm>({ it.at }, { it.action.ordinal }))
 }
 
+/** Wind-down ends at lights out when the sleep mode takes over (and brings grayscale); otherwise at wake. */
+private fun windDownEnd(s: Sleep, prefs: SleepPrefs): Instant = if (prefs.dnd) s.bed else s.wake
+
 /** Huginn's two Android modes. */
 enum class SleepMode { WINDDOWN, SLEEP }
 
@@ -73,7 +77,7 @@ fun idleModes(plans: List<PlanRow>, now: Instant, prefs: SleepPrefs, skipped: Se
     fun underWay(start: Instant, end: Instant) = !start.isAfter(now) && end.isAfter(now)
     val sleep = nextSleep(plans, now)?.takeIf { it.date !in skipped }
     val nap = nextNap(plans, now)
-    val windDownOn = prefs.grayscale && sleep != null && underWay(sleep.windDown, sleep.bed)
+    val windDownOn = prefs.grayscale && sleep != null && underWay(sleep.windDown, windDownEnd(sleep, prefs))
     val sleepOn = prefs.dnd && ((sleep != null && underWay(sleep.bed, sleep.wake)) || (nap != null && underWay(nap.from, nap.to)))
     return buildSet {
         if (!windDownOn) add(SleepMode.WINDDOWN)

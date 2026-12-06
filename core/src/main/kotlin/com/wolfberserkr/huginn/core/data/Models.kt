@@ -89,14 +89,14 @@ data class Snapshot(
 /**
  * A `life_day_plan` row from Jarvis: the sleep that ends on [localDate]. [bedAt] is the bedtime before it (the night
  * before, or the morning after a night shift); [wakeAt] is on [localDate]. Times are ISO instants. [windDownAt] and
- * [caffeineBy] are null on rows planned before the server stored them.
+ * [caffeineBy] are null on rows planned before the server stored them; a row without [wakeAt] or [bedAt] is skipped.
  */
 @Serializable
 data class PlanRow(
     @SerialName("local_date") val localDate: String,
     @SerialName("shift_kind") val shiftKind: String? = null,
-    @SerialName("wake_at") val wakeAt: String,
-    @SerialName("bed_at") val bedAt: String,
+    @SerialName("wake_at") val wakeAt: String? = null,
+    @SerialName("bed_at") val bedAt: String? = null,
     @SerialName("nap_from") val napFrom: String? = null,
     @SerialName("nap_to") val napTo: String? = null,
     @SerialName("wind_down_at") val windDownAt: String? = null,
