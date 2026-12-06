@@ -3,6 +3,7 @@ package com.wolfberserkr.huginn.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wolfberserkr.huginn.AppGraph
+import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.today.TodayController
 import com.wolfberserkr.huginn.core.today.TodayState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,9 @@ class TodayViewModel : ViewModel() {
     private val controller = TodayController(AppGraph.repository, AppGraph.api, viewModelScope, AppGraph.weightSync) { _showWeigh.value = true }
 
     val state: StateFlow<TodayState> = controller.state
+
+    /** The whole snapshot, for the sleep plan card (plans and shifts). */
+    val snapshot: StateFlow<Snapshot?> = AppGraph.repository.snapshot
 
     init {
         viewModelScope.launch {

@@ -47,6 +47,11 @@ import com.wolfberserkr.huginn.core.data.ChecklistItem
 import com.wolfberserkr.huginn.core.data.DayMetrics
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.Forecast
+import com.wolfberserkr.huginn.core.data.Snapshot
+import com.wolfberserkr.huginn.core.today.proverbFor
+import androidx.compose.ui.text.style.TextAlign
+import java.time.LocalDate
+import java.time.ZoneId
 import com.wolfberserkr.huginn.ui.motion.Motion
 import com.wolfberserkr.huginn.ui.motion.animatedValue
 import com.wolfberserkr.huginn.ui.motion.countText
@@ -66,6 +71,7 @@ fun TodayScreen(vm: TodayViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val showWeigh by vm.showWeigh.collectAsStateWithLifecycle()
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -96,7 +102,7 @@ fun TodayScreen(vm: TodayViewModel = viewModel()) {
                     )
                 }
             } else {
-                todayContent(day, state.asOf, state.pending, vm::onTick)
+                todayContent(day, state.asOf, state.pending, vm::onTick, snapshot)
             }
         }
     }
@@ -109,11 +115,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(
     asOf: String?,
     pending: Set<String>,
     onTick: (String) -> Unit,
+    snapshot: Snapshot?,
 ) {
     item(key = "dial") {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             day.readiness?.let { ReadinessDial(it) }
             asOf?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            proverbFor(LocalDate.now(ZoneId.systemDefault()))?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp),
+                )
+            }
         }
     }
     day.readiness?.why?.takeIf { it.isNotEmpty() }?.let { why ->
@@ -124,6 +140,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.todayContent(
         }
     }
     day.metrics?.let { m -> item(key = "metrics") { MetricsRow(m) } }
+    item(key = "sleep") { SleepPlanCard(snapshot) }
     day.forecast?.let { f -> item(key = "forecast") { ForecastCard(f) } }
     GROUPS.forEach { (key, title) ->
         val items = day.checklist.filter { it.group == key }
