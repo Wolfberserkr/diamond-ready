@@ -1,6 +1,6 @@
 # Huginn: Shift sleep (Update 5) — design
 
-**Status:** draft for the owner's approval. The owner picked the features and the approach: Huginn shows Jarvis's
+**Status:** approved by the owner on 2026-12-06, with one rule: no emoji. The owner picked the features and the approach: Huginn shows Jarvis's
 plan, and the nap and caffeine rules live on the server so Telegram and the app always agree. Everything marked
 *(my call)* is mine; the owner said "go with your picks".
 
@@ -19,6 +19,10 @@ plan, and the nap and caffeine rules live on the server so Telegram and the app 
 5. **Grayscale screen** during wind-down and sleep.
 6. **Next-shift widget**: "Next shift in 3h 20m".
 7. **A Norse proverb each morning** on Today.
+
+## Copy rule (owner)
+- **No emoji** in anything this update adds: app screens, notifications, widgets, the proverb and the Telegram
+  line. Jarvis's existing messages are left as they are.
 
 ## Non-goals
 - Changing how Jarvis picks bedtime and wake time (only the nap and caffeine rules are added).
@@ -46,11 +50,11 @@ plan, and the nap and caffeine rules live on the server so Telegram and the app 
 ### Storage
 - Migration `0040_day_plan_sleep.sql`, additive only: `life_day_plan` gains `caffeine_by timestamptz` and
   `wind_down_at timestamptz`, both nullable. No deletes.
-- The tick's upsert writes both. Plans are still written once a day (when today's row is missing), so the new rules
-  show up from the next planning run after deploy.
+- The tick's upsert writes both. Jarvis rewrites the plans every 15 minutes, so the new rules reach the coming days
+  within 15 minutes of the deploy.
 
 ### Telegram
-- The morning briefing gains `☕ Last caffeine HH:MM` for the coming sleep.
+- The morning briefing gains `Last caffeine HH:MM` for the coming sleep (plain text, no emoji).
 - The new nap gets Jarvis's existing nap nudge with no change.
 
 ### Effects that come for free
