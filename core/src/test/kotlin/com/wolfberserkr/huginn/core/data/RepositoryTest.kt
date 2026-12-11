@@ -273,4 +273,37 @@ class RepositoryTest {
         repo.refresh()
         assertEquals(ins, repo.snapshot.value!!.insights)
     }
+
+    private val sleipnir = snap().copy(
+        week = listOf(PlanDayRow("2026-12-07", PlanDayData(kind = "rest", title = "Rest"))),
+        rides = listOf(RideDetailRow("2026-12-08_g2", "2026-12-08", RideDetail(title = "Arikok loop"), "2026-12-08T18:00:00+00:00")),
+        load = listOf(DailyLoadRow("2026-12-08", 112.0, 0.0, 112.0, 48.3, 61.5, -13.2)),
+        prefs = SleipnirPrefs(units = "mi"),
+        sync = SyncTimes(garmin = "2026-12-08T17:00:00Z"),
+    )
+
+    @Test fun aFailedSleipnirReadKeepsThePreviousValues() = runTest {
+        var next = sleipnir
+        val repo = Repository(FakeApi { next }, MemStore()) { 0L }
+        repo.refresh().getOrThrow()
+        next = snap()
+        val kept = repo.refresh().getOrThrow()
+        assertEquals(sleipnir.week, kept.week)
+        assertEquals(sleipnir.rides, kept.rides)
+        assertEquals(sleipnir.load, kept.load)
+        assertEquals(sleipnir.prefs, kept.prefs)
+        assertEquals(sleipnir.sync, kept.sync)
+    }
+
+    @Test fun freshSleipnirValuesReplaceThePreviousOnes() = runTest {
+        var next = sleipnir
+        val repo = Repository(FakeApi { next }, MemStore()) { 0L }
+        repo.refresh().getOrThrow()
+        next = snap().copy(week = emptyList(), rides = emptyList(), load = emptyList(), prefs = SleipnirPrefs(), sync = SyncTimes())
+        val r = repo.refresh().getOrThrow()
+        assertEquals(emptyList(), r.week)
+        assertEquals(emptyList(), r.rides)
+        assertEquals(SleipnirPrefs(), r.prefs) // no prefs row: the defaults, not null
+        assertEquals(SyncTimes(), r.sync)
+    }
 }

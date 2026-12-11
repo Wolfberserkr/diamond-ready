@@ -39,6 +39,10 @@ class Repository(
             fetchedAt = clock(), bodyFat = fat, xp = xp,
             plans = fetched.plans ?: previous()?.plans, shifts = fetched.shifts ?: previous()?.shifts,
             ride = fetched.ride ?: previous()?.ride, insights = fetched.insights ?: previous()?.insights,
+            // Sleipnir: the same rule, so a flaky read never blanks the plan, rides, load chart or settings.
+            week = fetched.week ?: previous()?.week, rides = fetched.rides ?: previous()?.rides,
+            load = fetched.load ?: previous()?.load, prefs = fetched.prefs ?: previous()?.prefs,
+            sync = fetched.sync ?: previous()?.sync,
         )
         try {
             store.save(fresh)
