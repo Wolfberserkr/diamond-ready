@@ -31,7 +31,12 @@ data class ChecklistItem(
 )
 
 @Serializable
-data class DayMetrics(val hrv: Double? = null, val rhr: Double? = null, val sleepH: Double? = null, val bodyBattery: Double? = null)
+data class DayMetrics(
+    val hrv: Double? = null, val rhr: Double? = null, val sleepH: Double? = null, val bodyBattery: Double? = null,
+    /** Sleep stages in minutes, and the sleep window as ISO instants (from Garmin, via the server). */
+    val deepMin: Double? = null, val remMin: Double? = null, val lightMin: Double? = null, val awakeMin: Double? = null,
+    val sleepStart: String? = null, val sleepEnd: String? = null,
+)
 
 /** A `huginn_days` row. */
 @Serializable
@@ -87,6 +92,15 @@ data class Snapshot(
     val shifts: List<ShiftRow>? = null,
     val ride: List<RideRow>? = null,
     val insights: InsightsRow? = null,
+    // Sleipnir. Null = not loaded (an older cache, or the read failed); a refresh keeps the previous value.
+    /** `sleipnir_plan`, Monday of this week .. +13 days, oldest first. */
+    val week: List<PlanDayRow>? = null,
+    /** `sleipnir_rides` with a detail, the last 30 days, newest first. */
+    val rides: List<RideDetailRow>? = null,
+    /** `sleipnir_daily_load`, the last 60 days, oldest first. */
+    val load: List<DailyLoadRow>? = null,
+    val prefs: SleipnirPrefs? = null,
+    val sync: SyncTimes? = null,
 )
 
 /** The `huginn_insights` row: [data] is rewritten whole by every server compute at [computedAt]. */
