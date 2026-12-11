@@ -299,11 +299,22 @@ class RepositoryTest {
         var next = sleipnir
         val repo = Repository(FakeApi { next }, MemStore()) { 0L }
         repo.refresh().getOrThrow()
-        next = snap().copy(week = emptyList(), rides = emptyList(), load = emptyList(), prefs = SleipnirPrefs(), sync = SyncTimes())
+        next = snap().copy(week = emptyList(), rides = emptyList(), load = emptyList(), prefs = SleipnirPrefs(), sync = SyncTimes(garmin = "2026-12-10T06:00:00Z"))
         val r = repo.refresh().getOrThrow()
         assertEquals(emptyList(), r.week)
         assertEquals(emptyList(), r.rides)
         assertEquals(SleipnirPrefs(), r.prefs) // no prefs row: the defaults, not null
-        assertEquals(SyncTimes(), r.sync)
+        assertEquals("2026-12-10T06:00:00Z", r.sync?.garmin) // a newer time replaces the old one
+    }
+
+    @Test fun aFailedSyncTimeReadKeepsThatSourcesPreviousTime() = runTest {
+        var next = snap().copy(sync = SyncTimes(garmin = "2026-12-08T17:00:00Z", strava = "2026-12-08T18:00:00Z", jarvis = "2026-12-08T19:00:00Z"))
+        val repo = Repository(FakeApi { next }, MemStore()) { 0L }
+        repo.refresh().getOrThrow()
+        next = snap().copy(sync = SyncTimes(garmin = "2026-12-09T17:00:00Z")) // the Strava and Jarvis reads failed
+        assertEquals(
+            SyncTimes(garmin = "2026-12-09T17:00:00Z", strava = "2026-12-08T18:00:00Z", jarvis = "2026-12-08T19:00:00Z"),
+            repo.refresh().getOrThrow().sync,
+        )
     }
 }

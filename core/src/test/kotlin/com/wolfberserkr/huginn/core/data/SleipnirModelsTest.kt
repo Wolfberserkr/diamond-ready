@@ -80,4 +80,20 @@ class SleipnirModelsTest {
         assertEquals("pending", msg.status)
         assertEquals("c1", msg.clientId)
     }
+
+    @Test fun noPrefsRowMeansTheDefaults() {
+        assertEquals(SleipnirPrefs(), prefsFromRows("[]"))
+        assertEquals(SleipnirPrefs(units = "mi"), prefsFromRows("""[{"jarvis_may_adjust":true,"mirror_telegram":true,"units":"mi"}]"""))
+    }
+
+    @Test fun ridesSortNewestFirstWithinADay() {
+        fun ride(id: String, date: String, started: String?) = RideDetailRow(id, date, RideDetail(title = id, startedAt = started), "x")
+        val rows = listOf(
+            ride("2026-12-08_g1", "2026-12-08", "2026-12-08T10:00:00Z"),
+            ride("2026-12-07_g0", "2026-12-07", "2026-12-07T10:00:00Z"),
+            ride("2026-12-08_g3", "2026-12-08", null),
+            ride("2026-12-08_g2", "2026-12-08", "2026-12-08T18:00:00Z"),
+        )
+        assertEquals(listOf("2026-12-08_g2", "2026-12-08_g1", "2026-12-08_g3", "2026-12-07_g0"), newestRidesFirst(rows).map { it.rideId })
+    }
 }

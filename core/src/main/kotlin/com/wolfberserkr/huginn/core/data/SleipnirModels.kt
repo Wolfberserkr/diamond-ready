@@ -2,6 +2,7 @@ package com.wolfberserkr.huginn.core.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 
 // Sleipnir rows. The server (huginn compute) writes them display-ready; the app only reads them.
 // Columns are snake_case; the jsonb inside (`data`, `detail`) is camelCase.
@@ -108,6 +109,18 @@ data class SleipnirPrefs(
     @SerialName("mirror_telegram") val mirrorTelegram: Boolean = true,
     val units: String = "km",
 )
+
+/** The prefs from a `sleipnir_prefs` select: its first row, or the defaults when the owner never saved one. */
+fun prefsFromRows(raw: String): SleipnirPrefs =
+    HuginnJson.decodeFromString(ListSerializer(SleipnirPrefs.serializer()), raw).firstOrNull() ?: SleipnirPrefs()
+
+/** Newest day first; within a day the latest start first, rides without a start time last. */
+fun newestRidesFirst(rows: List<RideDetailRow>): List<RideDetailRow> =
+    rows.sortedWith(
+        compareByDescending<RideDetailRow> { it.localDate }
+            .thenBy { it.detail.startedAt == null }
+            .thenByDescending { it.detail.startedAt },
+    )
 
 /** Newest ingest times (ISO instants); null when that source has never synced. */
 @Serializable

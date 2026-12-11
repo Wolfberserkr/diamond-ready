@@ -27,6 +27,8 @@ import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
 import com.wolfberserkr.huginn.core.data.WeighIn
 import com.wolfberserkr.huginn.core.data.XpRow
+import com.wolfberserkr.huginn.core.data.newestRidesFirst
+import com.wolfberserkr.huginn.core.data.prefsFromRows
 import com.wolfberserkr.huginn.core.ui.DETAIL_WINDOW_DAYS
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -190,7 +192,7 @@ class SupabaseHuginnApi(
             order("local_date", Order.DESCENDING)
         }.data
         // A row without a detail (not computed yet) doesn't decode and is skipped.
-        decodeRows(raw, RideDetailRow.serializer())
+        newestRidesFirst(decodeRows(raw, RideDetailRow.serializer()))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -220,7 +222,7 @@ class SupabaseHuginnApi(
         val raw = client.from("sleipnir_prefs").select(Columns.list("jarvis_may_adjust", "mirror_telegram", "units")) {
             limit(1)
         }.data
-        HuginnJson.decodeFromString(ListSerializer(SleipnirPrefs.serializer()), raw).firstOrNull() ?: SleipnirPrefs()
+        prefsFromRows(raw)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -230,12 +232,12 @@ class SupabaseHuginnApi(
 
     /**
      * When each source last delivered: Garmin = newest `life_health.updated_at`, Strava = newest `sleipnir_rides`
-     * row with a Strava id, Jarvis = newest sent `life_outbox` message. Null only when every read failed.
+     * row with a Strava id, Jarvis = newest `life_messages` reply. Null only when every read failed.
      */
     private suspend fun syncTimes(): SyncTimes? {
         val garmin = newest("life_health", "updated_at") {}
         val strava = newest("sleipnir_rides", "updated_at") { gte("raw->>stravaId", "") } // any text: has a Strava id
-        val jarvis = newest("life_outbox", "created_at") { gte("sent_at", "1970-01-01T00:00:00Z") } // sent
+        val jarvis = newest("life_messages", "created_at") { eq("role", "assistant") } // Jarvis's last reply
         if (garmin.isFailure && strava.isFailure && jarvis.isFailure) return null
         return SyncTimes(garmin = garmin.getOrNull(), strava = strava.getOrNull(), jarvis = jarvis.getOrNull())
     }
