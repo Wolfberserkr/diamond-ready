@@ -33,7 +33,7 @@ and the Sleipnir settings in Supabase, and expose `chat`, `prefs` and `pull` on 
 - Zone load factors per minute: Z1 0.6, Z2 0.9, Z3 1.3, Z4 1.9, Z5 2.6.
 - Zones are Viking's `ZONES` (`_shared/viking/bikePlan.ts`). A step's zone is the zone holding its HR band midpoint.
   A step with no target is Z2.
-- `gymSessionLoad` = 60 per Viking workout doc (config; see spec Question 4).
+- `gymSessionLoad` = 60 per Viking workout doc (config; spec Decision 4).
 - The elevation profile has at most 100 points. The routine's raw altitude has at most 500.
 - All tunables go in `_shared/sleipnir/config.ts`.
 
@@ -276,4 +276,4 @@ export type PlanDayData = { kind: 'ride' | 'gym' | 'rest'; title: string; subtit
 - [ ] **Step 2:** After the owner merges, check through the Supabase connector that the five tables exist and that
   `select count(*) from sleipnir_daily_load` is above 0 after the next 30-minute compute.
 - [ ] **Step 3:** After the next routine run, check that at least one `sleipnir_rides` row has `raw` and `detail`.
-  Report any field the Strava tools could not supply (spec Question 5).
+  Report any field the Strava tools could not supply (spec Decision 5).

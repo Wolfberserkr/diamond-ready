@@ -17,7 +17,7 @@
 **Tech Stack:** Kotlin, Compose, kotlin.test.
 
 **Spec:** `docs/superpowers/specs/2026-12-11-sleipnir-design.md` (Screens: Connections; the `prefs` and `pull`
-actions; Questions 1–3). Layout: handoff README §8.
+actions; Decisions 1–3). Layout: handoff README §8.
 
 ## Global Constraints
 
@@ -28,10 +28,10 @@ actions; Questions 1–3). Layout: handoff README §8.
   - Health Connect, "Arboleaf scale".
 - Tags read "HH:mm" (Aruba), "Yesterday HH:mm", or "<n>h ago" in `Muted` when older than 6 h. Without data they read
   "Never".
-- "Jarvis may change the plan" is stored only. Until the planner reads it (spec Question 2), its subtitle reads
+- "Jarvis may change the plan" is stored only. Until the planner reads it (spec Decision 2), its subtitle reads
   "Saved. The plan follows it once THE SYSTEM supports it." Never imply it already works.
 - "Workouts on the fenix" shows `On`/`Off` text from `life_profile.prefs.vikingGarmin`, with the subtitle "Set in THE
-  SYSTEM". It is not a switch (spec Question 3, recommended option).
+  SYSTEM". It is not a switch (spec Decision 3).
 - Sync now labels: "Sync now" → "Syncing…" → "Synced just now", "Asked Jarvis to sync now", "Queued for Jarvis's
   HH:mm run", or "Offline. Try again when connected".
 - No emoji.

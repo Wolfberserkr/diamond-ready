@@ -88,8 +88,8 @@ follows the code.
 | Blocks "Base 1 / Base 2 / Build / Peak" | Viking runs **phases** (`1` Foundation cut, `2` Main cut, `B` Diet break, `3` Finish cut, `4` Lean build) over 52 weeks | The block strip shows Viking phases with the current week. The eyebrow reads `THU 10 DEC · MAIN CUT · WEEK 14`. |
 | A new `sleipnir_chat` is the thread, forwarded "to the Jarvis routine" | Telegram chat is life-bot's `converse()` (Claude API key, answers in seconds). History lives in `life_messages`. The 3-hourly routine does not chat. | The app's message goes to `converse()` through the `huginn` function. `sleipnir_chat` is the display thread both sides write to. `life_messages` stays the agent's memory. |
 | "Send to fenix writes the Garmin workout through Jarvis" | When `prefs.vikingGarmin` is on, routine step 9 already mirrors every plan day to the watch on each run. `plan/garmin[date]` records `{workoutId, hash}`. | Workout shows **On your fenix** when `plan/garmin[date].hash` equals the plan day's `garmin.hash`. Otherwise it shows **Send to fenix**, which asks for a sync (the `pull` action). No second push path. |
-| `push_workouts` is a Sleipnir preference | That switch is THE SYSTEM's `prefs.vikingGarmin`. It also turns the Garmin strength import on or off. | Not a separate preference. Connections shows its state read-only (Question 3). |
-| "Jarvis moves a session when readiness is Low" (new) | Viking's planner already swaps a hard ride for an easy one on poor readiness, after a night shift, at the hard-ride cap and on deloads. It records `ride.from` and `reason`. | "Moved" in Plan means `ride.from` is set. The `jarvis_may_adjust` toggle is Question 2. |
+| `push_workouts` is a Sleipnir preference | That switch is THE SYSTEM's `prefs.vikingGarmin`. It also turns the Garmin strength import on or off. | Not a separate preference. Connections shows its state read-only (Decision 3). |
+| "Jarvis moves a session when readiness is Low" (new) | Viking's planner already swaps a hard ride for an easy one on poor readiness, after a night shift, at the hard-ride cap and on deloads. It records `ride.from` and `reason`. | "Moved" in Plan means `ride.from` is set. The `jarvis_may_adjust` toggle is stored only for now (Decision 2). |
 
 ## Approaches
 
@@ -179,7 +179,7 @@ does for `garmin_in`.
   - `jarvisNote` from a template: zone split, load against the 28-day mean, PR count. No LLM call in compute.
 - **Load** (`load.ts`):
   - Daily load = the sum of the day's ride `load` (Garmin training load) + `gymSessionLoad` per Viking workout
-    that day (config, start 60; Question 4).
+    that day (config, 60; Decision 4).
   - CTL and ATL are EWMAs with time constants 42 and 7: `x_t = x_{t-1} + (load_t − x_{t-1}) / N`, starting at 0
     from the first data day.
   - `form = ctl − atl`, all on the same day.
@@ -331,23 +331,21 @@ temperature in °C.
 Each step has a plan in `docs/superpowers/plans/2026-12-11-sleipnir-<n>-*.md`. Step 1 must be merged and deployed
 before step 2's reads return anything. Steps 2–9 build and pass CI without it (tables missing means "not loaded").
 
-## Questions for the owner (before step 1)
+## Decisions (owner, 11 Dec 2026: "go with your picks")
 
-1. **Does the Jarvis sync routine have an API trigger?** Sync now and Send to fenix can only make the routine run
-   early through its API trigger URL and token, stored as the two Supabase secrets above. Without one, both say
-   "queued for the 13:09 run", which is honest but slow.
-2. **"Jarvis may change the plan": what should off mean?** Viking's planner already swaps hard rides on poor
-   readiness. Off could mean "the planner keeps the hard ride and Jarvis sends an Accept/Keep suggestion on Telegram".
-   That changes THE SYSTEM's planner (`readinessWhy` swap only; deload, cap and night-shift swaps stay). My
-   recommendation: ship the toggle in step 8 as stored-but-inert, and change the planner in a separate, later PR once
-   you have watched how often it swaps.
-3. **Workouts on the fenix:** this is `prefs.vikingGarmin`, which also controls the strength import. Show it read-only
-   in Connections (my pick), or make it a toggle there?
-4. **Gym load:** Garmin's strength sessions carry no training load in the Viking docs. Count each Viking gym session
-   as a fixed 60 (my pick), or copy Garmin's strength-activity load in the routine (more accurate, one more field in
-   §7)?
-5. **Strava segment efforts:** the routine's Strava connector must return segment efforts and the altitude stream.
-   If it can't, Analysis ships without segments and elevation until it can. Fine to proceed on that basis?
+1. **Routine trigger:** build `pull` as designed. It fires the routine's API trigger when the two Supabase secrets
+   `JARVIS_SYNC_TRIGGER_URL` and `JARVIS_SYNC_TRIGGER_TOKEN` are set; until then, Sync now and Send to fenix honestly
+   say "queued for the HH:MM run". Adding the secrets later needs no code change.
+2. **"Jarvis may change the plan":** step 8 stores the toggle but nothing acts on it yet, and its subtitle says so.
+   Viking's planner keeps swapping on readiness as today. Wiring the toggle into the planner (off = keep the hard ride
+   and send an Accept/Keep suggestion on Telegram; only the `readinessWhy` swap, never the deload, cap or night-shift
+   swaps) is a separate, later SoloLeveling PR, once the owner has seen how often it swaps.
+3. **Workouts on the fenix:** read-only in Connections ("On"/"Off", "Set in THE SYSTEM"). `prefs.vikingGarmin` is
+   only changed in THE SYSTEM, because it also controls the strength import.
+4. **Gym load:** a fixed `gymSessionLoad = 60` per Viking gym session (config value, retunable).
+5. **Strava detail:** proceed. If the routine's Strava connector can't return segment efforts or the altitude stream,
+   Analysis ships without segments and elevation (with the "Segments arrive when Strava syncs" note), and step 1's
+   final check reports which fields are missing.
 
 ## Left to the builder
 
