@@ -3,6 +3,14 @@ package com.wolfberserkr.huginn.data
 import android.util.Log
 import com.wolfberserkr.huginn.BuildConfig
 import com.wolfberserkr.huginn.core.data.AuthGate
+import com.wolfberserkr.huginn.core.data.ChatExchange
+import com.wolfberserkr.huginn.core.data.ChatMsg
+import com.wolfberserkr.huginn.core.data.DailyLoadRow
+import com.wolfberserkr.huginn.core.data.PlanDayRow
+import com.wolfberserkr.huginn.core.data.PullResult
+import com.wolfberserkr.huginn.core.data.RideDetailRow
+import com.wolfberserkr.huginn.core.data.SleipnirPrefs
+import com.wolfberserkr.huginn.core.data.SyncTimes
 import com.wolfberserkr.huginn.core.data.DayRow
 import com.wolfberserkr.huginn.core.data.EventRow
 import com.wolfberserkr.huginn.core.data.HuginnApi
@@ -19,6 +27,8 @@ import com.wolfberserkr.huginn.core.data.Snapshot
 import com.wolfberserkr.huginn.core.data.StatRow
 import com.wolfberserkr.huginn.core.data.WeighIn
 import com.wolfberserkr.huginn.core.data.XpRow
+import com.wolfberserkr.huginn.core.data.newestRidesFirst
+import com.wolfberserkr.huginn.core.data.prefsFromRows
 import com.wolfberserkr.huginn.core.ui.DETAIL_WINDOW_DAYS
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -143,8 +153,122 @@ class SupabaseHuginnApi(
             shifts = upcomingShifts(),
             ride = rideDays(),
             insights = insights(),
+            week = sleipnirWeek(),
+            rides = sleipnirRides(),
+            load = sleipnirLoad(),
+            prefs = sleipnirPrefs(),
+            sync = syncTimes(),
         )
     }
+
+    // ── Sleipnir reads (owner-only by RLS). Each returns null on failure ("not loaded"); the repository keeps the
+    //    previous value. Plan days and rides decode row by row, so one odd row can't blank the whole list. ──
+
+    private val aruba = java.time.ZoneId.of("America/Aruba")
+
+    /** `sleipnir_plan` from the Monday of this Aruba week to 13 days later, oldest first. */
+    private suspend fun sleipnirWeek(): List<PlanDayRow>? = try {
+        val monday = LocalDate.now(aruba).with(java.time.DayOfWeek.MONDAY)
+        val raw = client.from("sleipnir_plan").select(Columns.list("local_date", "data")) {
+            filter {
+                gte("local_date", monday.toString())
+                lte("local_date", monday.plusDays(13).toString())
+            }
+            order("local_date", Order.ASCENDING)
+        }.data
+        decodeRows(raw, PlanDayRow.serializer())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "sleipnir plan read failed", e)
+        null
+    }
+
+    /** `sleipnir_rides` from the last 30 days that have a computed detail, newest first. */
+    private suspend fun sleipnirRides(): List<RideDetailRow>? = try {
+        val from = LocalDate.now(aruba).minusDays(30).toString()
+        val raw = client.from("sleipnir_rides").select(Columns.list("ride_id", "local_date", "detail", "updated_at")) {
+            filter { gte("local_date", from) }
+            order("local_date", Order.DESCENDING)
+        }.data
+        // A row without a detail (not computed yet) doesn't decode and is skipped.
+        newestRidesFirst(decodeRows(raw, RideDetailRow.serializer()))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "sleipnir rides read failed", e)
+        null
+    }
+
+    /** `sleipnir_daily_load` for the last 60 days, oldest first. */
+    private suspend fun sleipnirLoad(): List<DailyLoadRow>? = try {
+        val from = LocalDate.now(aruba).minusDays(60).toString()
+        val raw = client.from("sleipnir_daily_load").select(
+            Columns.list("local_date", "ride_load", "gym_load", "load", "ctl", "atl", "form"),
+        ) {
+            filter { gte("local_date", from) }
+            order("local_date", Order.ASCENDING)
+        }.data
+        HuginnJson.decodeFromString(ListSerializer(DailyLoadRow.serializer()), raw)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "sleipnir load read failed", e)
+        null
+    }
+
+    /** The `sleipnir_prefs` row; the defaults when the owner never changed a setting (no row). */
+    private suspend fun sleipnirPrefs(): SleipnirPrefs? = try {
+        val raw = client.from("sleipnir_prefs").select(Columns.list("jarvis_may_adjust", "mirror_telegram", "units")) {
+            limit(1)
+        }.data
+        prefsFromRows(raw)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "sleipnir prefs read failed", e)
+        null
+    }
+
+    /**
+     * When each source last delivered: Garmin = newest `life_health.updated_at`, Strava = newest `sleipnir_rides`
+     * row with a Strava id, Jarvis = newest `life_messages` reply. Null only when every read failed.
+     */
+    private suspend fun syncTimes(): SyncTimes? {
+        val garmin = newest("life_health", "updated_at") {}
+        val strava = newest("sleipnir_rides", "updated_at") { gte("raw->>stravaId", "") } // any text: has a Strava id
+        val jarvis = newest("life_messages", "created_at") { eq("role", "assistant") } // Jarvis's last reply
+        if (garmin.isFailure && strava.isFailure && jarvis.isFailure) return null
+        return SyncTimes(garmin = garmin.getOrNull(), strava = strava.getOrNull(), jarvis = jarvis.getOrNull())
+    }
+
+    /** The newest [column] value of [table] under [where]; success(null) when there are no rows. */
+    private suspend fun newest(
+        table: String,
+        column: String,
+        where: io.github.jan.supabase.postgrest.query.filter.PostgrestFilterBuilder.() -> Unit,
+    ): Result<String?> = try {
+        val raw = client.from(table).select(Columns.list(column)) {
+            filter(where)
+            order(column, Order.DESCENDING)
+            limit(1)
+        }.data
+        val row = HuginnJson.parseToJsonElement(raw).jsonArray.firstOrNull()?.jsonObject
+        Result.success(row?.get(column)?.jsonPrimitive?.contentOrNull)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("SupabaseHuginnApi", "$table sync time read failed", e)
+        Result.failure(e)
+    }
+
+    /** Decodes a PostgREST array row by row, skipping rows that don't decode. */
+    private fun <T> decodeRows(raw: String, serializer: kotlinx.serialization.KSerializer<T>): List<T> =
+        HuginnJson.parseToJsonElement(raw).jsonArray.mapNotNull { row ->
+            runCatching { HuginnJson.decodeFromJsonElement(serializer, row) }
+                .onFailure { Log.w("SupabaseHuginnApi", "skipped a row that didn't decode", it) }
+                .getOrNull()
+        }
 
     /** The owner's `huginn_insights` row (owner-only by RLS). Null on failure or before the first compute. */
     private suspend fun insights(): InsightsRow? = try {
@@ -299,6 +423,45 @@ class SupabaseHuginnApi(
     override suspend fun compute() {
         call(buildJsonObject { put("action", "compute") })
     }
+
+    override suspend fun chat(text: String, clientId: String): ChatExchange {
+        val res = call(buildJsonObject {
+            put("action", "chat")
+            put("text", text)
+            put("clientId", clientId)
+        })
+        return HuginnJson.decodeFromJsonElement(ChatExchange.serializer(), res)
+    }
+
+    override suspend fun chatSince(afterId: Long?, limit: Int): List<ChatMsg> = authed {
+        val pageSize = limit.toLong()
+        val raw = client.from("sleipnir_chat").select(
+            Columns.list("id", "role", "text", "source", "client_id", "status", "created_at"),
+        ) {
+            if (afterId != null) {
+                filter { gt("id", afterId) }
+                order("id", Order.ASCENDING)
+            } else {
+                order("id", Order.DESCENDING) // the newest page, reversed below
+            }
+            limit(pageSize)
+        }.data
+        val rows = HuginnJson.decodeFromString(ListSerializer(ChatMsg.serializer()), raw)
+        if (afterId == null) rows.reversed() else rows
+    }
+
+    override suspend fun savePrefs(prefs: SleipnirPrefs): SleipnirPrefs {
+        val res = call(buildJsonObject {
+            put("action", "prefs")
+            put("jarvisMayAdjust", prefs.jarvisMayAdjust)
+            put("mirrorTelegram", prefs.mirrorTelegram)
+            put("units", prefs.units)
+        })
+        return HuginnJson.decodeFromJsonElement(SleipnirPrefs.serializer(), res)
+    }
+
+    override suspend fun pull(): PullResult =
+        HuginnJson.decodeFromJsonElement(PullResult.serializer(), call(buildJsonObject { put("action", "pull") }))
 
     /** POSTs [body] to the huginn edge function. Throws an exception carrying the server's `{"error": msg}` message. */
     private suspend fun call(body: JsonObject): JsonElement = authed {

@@ -39,6 +39,14 @@ class Repository(
             fetchedAt = clock(), bodyFat = fat, xp = xp,
             plans = fetched.plans ?: previous()?.plans, shifts = fetched.shifts ?: previous()?.shifts,
             ride = fetched.ride ?: previous()?.ride, insights = fetched.insights ?: previous()?.insights,
+            // Sleipnir: the same rule, so a flaky read never blanks the plan, rides, load chart or settings.
+            week = fetched.week ?: previous()?.week, rides = fetched.rides ?: previous()?.rides,
+            load = fetched.load ?: previous()?.load, prefs = fetched.prefs ?: previous()?.prefs,
+            // Per source: one failed sync-time read keeps that source's last time instead of showing "never".
+            sync = fetched.sync?.let { f ->
+                val p = previous()?.sync
+                SyncTimes(garmin = f.garmin ?: p?.garmin, strava = f.strava ?: p?.strava, jarvis = f.jarvis ?: p?.jarvis)
+            } ?: previous()?.sync,
         )
         try {
             store.save(fresh)
